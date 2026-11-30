@@ -1,10 +1,15 @@
+import { readFileSync, statSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
+import { join, relative, resolve } from 'node:path';
 
 import { Separator } from '@inquirer/core';
 import axios from 'axios';
 
 import type { Manifest, Template } from '@apify/actor-templates';
 
+import { DEFAULT_DOCKERFILE_PATHS } from './actor-paths.js';
+import { ACTOR_SPECIFICATION_FOLDER } from './consts.js';
+import { isOutside, realPath, toPosix } from './docker-context.js';
 import type { AutomaticBuilds } from './git-source/gitSource.js';
 import type { ChoicesType } from './hooks/user-confirmations/useSelectFromList.js';
 import { useSelectFromList } from './hooks/user-confirmations/useSelectFromList.js';
@@ -81,16 +86,49 @@ export async function enhanceReadmeWithLocalSuffix(readmePath: string, manifestP
 	}
 }
 
+/** A Dockerfile that declares this build argument builds from the repository root, not from the Actor folder. */
+const REPOSITORY_ROOT_BUILD_ARG = /^\s*ARG\s+ACTOR_PATH_IN_DOCKER_CONTEXT\b/m;
+
+/**
+ * The `dockerContextDir` a new Actor needs when its Dockerfile builds from the repository root: the POSIX path from
+ * `.actor/` to `repositoryRoot`. Undefined when `actor.json` already sets one, when the Dockerfile builds from the Actor
+ * folder, or when `repositoryRoot` is the Actor folder or doesn't hold it.
+ */
+export function getRepositoryDockerContextDir(
+	actorDir: string,
+	config: Record<string, unknown>,
+	repositoryRoot: string,
+): string | undefined {
+	if ('dockerContextDir' in config) return undefined;
+
+	const realActorDir = realPath(actorDir);
+	const realRoot = realPath(repositoryRoot);
+	const actorPath = relative(realRoot, realActorDir);
+	if (actorPath === '' || isOutside(actorPath)) return undefined;
+
+	const specificationDir = join(realActorDir, ACTOR_SPECIFICATION_FOLDER);
+	const candidates =
+		typeof config.dockerfile === 'string' && config.dockerfile ? [config.dockerfile] : DEFAULT_DOCKERFILE_PATHS;
+	const dockerfile = candidates
+		.map((candidate) => resolve(specificationDir, candidate))
+		.find((path) => statSync(path, { throwIfNoEntry: false })?.isFile());
+	if (!dockerfile || !REPOSITORY_ROOT_BUILD_ARG.test(readFileSync(dockerfile, 'utf-8'))) return undefined;
+
+	return toPosix(relative(specificationDir, realRoot));
+}
+
 export function buildNextSteps(params: {
 	actorName: string;
+	/** Where to `cd`, relative to the current directory. The Actor name when left out. */
+	actorPath?: string;
 	dependenciesInstalled: boolean;
 	installCommandSuggestion?: string | null;
 	/** A Server Actor serves HTTP, so a plain `apify run` gives the wrong interface. */
 	usesStandbyMode?: boolean;
 }): string[] {
-	const { actorName, dependenciesInstalled, installCommandSuggestion, usesStandbyMode } = params;
+	const { actorName, actorPath, dependenciesInstalled, installCommandSuggestion, usesStandbyMode } = params;
 
-	const steps = [`cd "${actorName}"`];
+	const steps = [`cd "${actorPath ?? actorName}"`];
 	if (!dependenciesInstalled) {
 		steps.push(installCommandSuggestion || 'install dependencies with your package manager');
 	}
@@ -101,6 +139,7 @@ export function buildNextSteps(params: {
 
 export function formatCreateSuccessMessage(params: {
 	actorName: string;
+	actorPath?: string;
 	dependenciesInstalled: boolean;
 	postCreate?: string | null;
 	gitRepositoryInitialized?: boolean;
@@ -111,6 +150,7 @@ export function formatCreateSuccessMessage(params: {
 }) {
 	const {
 		actorName,
+		actorPath,
 		dependenciesInstalled,
 		postCreate,
 		gitRepositoryInitialized,
@@ -121,7 +161,13 @@ export function formatCreateSuccessMessage(params: {
 
 	let message = `✅ Actor '${actorName}' created successfully!`;
 
-	const nextSteps = buildNextSteps({ actorName, dependenciesInstalled, installCommandSuggestion, usesStandbyMode });
+	const nextSteps = buildNextSteps({
+		actorName,
+		actorPath,
+		dependenciesInstalled,
+		installCommandSuggestion,
+		usesStandbyMode,
+	});
 	message += `\n\nNext steps:\n\n${nextSteps.join('\n')}`;
 
 	if (gitRemote) {
