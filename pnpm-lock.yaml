@@ -393,8 +393,8 @@ importers:
   website:
     dependencies:
       '@apify/docs-theme':
-        specifier: ^1.0.290
-        version: 1.0.290(f583bcf656c9d7cb81b7b01a2b3d3445)
+        specifier: ^1.0.293
+        version: 1.0.293(f583bcf656c9d7cb81b7b01a2b3d3445)
       '@docusaurus/core':
         specifier: ^3.10.2
         version: 3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@5.5.0)(svgo@3.3.5)(uglify-js@3.19.3))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(postcss@8.5.34)(svgo@3.3.5)(uglify-js@3.19.3))(@mdx-js/react@3.1.1(@types/react@19.3.3)(react@19.3.1))(@rspack/core@1.7.12)(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(debug@4.4.3(supports-color@5.5.0))(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@5.5.0)(svgo@3.3.5)(typescript@7.0.2)(uglify-js@3.19.3)
@@ -628,8 +628,8 @@ packages:
       react: '> 18.0.0'
       react-dom: '> 18.0.0'
 
-  '@apify/docs-theme@1.0.290':
-    resolution: {integrity: sha512-13oWy/H4lVJKpCYiSV7gtTT0/8xmNJLydF9oEx81BKP0Jrwd3vrJ21nHLS4Ri5ROocdbVT0AjVjFCUPgn/PbiQ==}
+  '@apify/docs-theme@1.0.293':
+    resolution: {integrity: sha512-W4NbMgbFZ8nwjQQ2M4x9RXpMXc0sWW1cfySGcWBzEAu7nyASpNc6vaoHNYQ8WhrG6zh1HhpnK13n89n76hHuWg==}
     peerDependencies:
       clsx: '*'
       react: '*'
@@ -9666,7 +9666,7 @@ snapshots:
       - search-insights
       - supports-color
 
-  '@apify/docs-theme@1.0.290(f583bcf656c9d7cb81b7b01a2b3d3445)':
+  '@apify/docs-theme@1.0.293(f583bcf656c9d7cb81b7b01a2b3d3445)':
     dependencies:
       '@apify/docs-search-modal': 1.4.0(@algolia/client-search@5.65.0)(@babel/core@7.29.16(supports-color@5.5.0))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@16.13.1)(react@19.3.1)(search-insights@2.17.3)(supports-color@5.5.0)
       '@apify/ui-icons': 1.61.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
