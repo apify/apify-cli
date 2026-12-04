@@ -1,5 +1,5 @@
 import { mkdir, readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 
 import { isCI } from 'ci-info';
@@ -23,8 +23,10 @@ import {
 	enhanceReadmeWithLocalSuffix,
 	ensureValidActorName,
 	formatCreateSuccessMessage,
+	getRepositoryDockerContextDir,
 	getTemplateDefinition,
 } from '../lib/create-utils.js';
+import { findGitRoot, isOutside } from '../lib/docker-context.js';
 import { execWithLog } from '../lib/exec.js';
 import { updateLocalJson } from '../lib/files.js';
 import {
@@ -65,7 +67,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 	static override enableProfileFlag = true;
 
 	static override description =
-		'Creates an Actor project from a template in a new directory. The command automatically initializes a git repository in the newly created Actor directory.';
+		"Creates an Actor project from a template in a new directory. The command automatically initializes a git repository in the newly created Actor directory, unless it's inside an existing Git repository.";
 
 	static override group = 'Local Actor Development';
 
@@ -100,6 +102,10 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 			description: 'Name the account and the repository to create, instead of being asked.',
 			command: 'apify create my-actor --template js-crawlee-cheerio --source github --git-repo my-org/my-scraper',
 		},
+		{
+			description: 'Add an Actor to the "actors" folder of an existing repository.',
+			command: 'apify create my-actor --template js-crawlee-cheerio --into actors',
+		},
 	];
 
 	static override docsUrl = 'https://docs.apify.com/cli/docs/reference#apify-create';
@@ -121,6 +127,11 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 			char: 'l',
 			description: 'Filter templates by programming language. Ignored when --template is provided.',
 			choices: LANGUAGE_FLAG_CHOICES,
+			required: false,
+		}),
+		into: Flags.string({
+			description:
+				"Folder to create the Actor directory in, instead of the current directory. It's relative to the current directory or absolute, and it's created if it doesn't exist.",
 			required: false,
 		}),
 		'skip-dependency-install': Flags.boolean({
@@ -190,6 +201,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 			origin,
 			json,
 			gitRepo,
+			into,
 		} = this.flags;
 
 		// --template-archive-url is an internal, undocumented flag that's used
@@ -214,6 +226,23 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 
 		let source = this.flags.source as GitSource | undefined;
 
+		if (into && source && isGitProvider(source)) {
+			throw new Error(
+				`--into places the Actor in an existing folder, while --source ${source} creates a new repository for it. Drop one of them.`,
+			);
+		}
+
+		const cwd = process.cwd();
+		const parentDir = into ? resolve(cwd, into) : cwd;
+		const intoStats = into ? await stat(parentDir).catch(() => null) : null;
+
+		if (intoStats && !intoStats.isDirectory()) {
+			throw new Error(`Cannot create the Actor in "${into}", because it isn't a directory.`);
+		}
+
+		// As the user would type it: relative to the current directory, or absolute outside it.
+		const pathFromCwd = (dir: string) => (isOutside(relative(cwd, dir)) ? dir : relative(cwd, dir));
+
 		// Start fetching manifest immediately to prevent
 		// annoying delays that sometimes happen on CLI startup.
 		const manifestPromise = fetchManifest().catch((err) => {
@@ -222,8 +251,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 
 		actorName = await ensureValidActorName(actorName);
 
-		const cwd = process.cwd();
-		let actFolderDir = join(cwd, actorName);
+		let actFolderDir = join(parentDir, actorName);
 
 		while (true) {
 			const folderExists = await stat(actFolderDir).catch(() => null);
@@ -235,7 +263,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 
 			if (folderExists?.isDirectory() && folderHasFiles) {
 				const message =
-					`Cannot create new Actor, directory '${actorName}' already exists. Provide a different name.` +
+					`Cannot create new Actor, directory '${pathFromCwd(actFolderDir)}' already exists. Provide a different name.` +
 					' To create a local Actor environment inside an existing directory, use "apify init".';
 
 				if (json) {
@@ -245,7 +273,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 				error({ message });
 
 				actorName = await ensureValidActorName();
-				actFolderDir = join(cwd, actorName);
+				actFolderDir = join(parentDir, actorName);
 
 				continue;
 			}
@@ -289,8 +317,9 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 		const { isTTY } = await useStdin();
 		const isInteractive = isTTY && !isCI && !json;
 
-		// Last wizard step, matching the Console. A run that cannot be asked keeps the previous behaviour.
-		source ??= isInteractive ? await promptGitSource() : 'apify';
+		// Last wizard step, matching the Console. A run that cannot be asked keeps the previous behaviour. A Git source
+		// creates its own repository, so it can't go into an existing folder.
+		source ??= isInteractive && !into ? await promptGitSource() : 'apify';
 		const gitProvider = isGitProvider(source) ? source : null;
 		this.telemetryData.create.source = source;
 
@@ -328,6 +357,8 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 			: null;
 
 		let usesStandbyMode = false;
+		let dockerContextDir: string | undefined;
+		const existingGitRoot = findGitRoot(parentDir);
 
 		// Local-only setup, applied to the unzipped archive or to the clone, whichever the run produced.
 		const applyLocalConfig = async (dir: string) => {
@@ -344,6 +375,19 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 		if (!gitProvider) {
 			await downloadAndUnzip({ url: templateArchiveUrl, pathTo: actFolderDir });
 			await applyLocalConfig(actFolderDir);
+
+			// A Dockerfile that builds from the repository root needs the platform to build from there too.
+			const repositoryRoot = existingGitRoot ?? (into ? cwd : undefined);
+			if (repositoryRoot) {
+				const localConfig = getJsonFileContent(join(actFolderDir, LOCAL_CONFIG_PATH)) ?? {};
+				dockerContextDir = getRepositoryDockerContextDir(actFolderDir, localConfig, repositoryRoot);
+				if (dockerContextDir) {
+					await setLocalConfig({ ...localConfig, dockerContextDir }, actFolderDir);
+					info({
+						message: `Set "dockerContextDir" to "${dockerContextDir}" in ${LOCAL_CONFIG_PATH}, so the Actor builds from ${repositoryRoot}.`,
+					});
+				}
+			}
 
 			// Add localReadmeSuffix which is fetched from manifest to README.md
 			// The suffix contains local development instructions. The Git path skips it: the platform
@@ -552,11 +596,21 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 
 		// Initialize git repository before reporting success, but store result for later
 		let gitInitResult: { success: boolean; error?: Error } = { success: true };
-		const cwdHasGit = await stat(join(cwd, '.git')).catch(() => null);
 		// Skip when the Actor directory is already a repository, which the Git path's clone has made it.
 		const actorDirHasGit = await stat(join(actFolderDir, '.git')).catch(() => null);
 		const stoppedEmpty = gitResult !== null && !gitResult.scaffolded;
-		const gitInitAttempted = !skipGitInit && !cwdHasGit && !actorDirHasGit && !stoppedEmpty;
+		// Outside Git, a `dockerContextDir` points above the Actor directory, which a repository there would leave out.
+		const gitInitAttempted = !skipGitInit && !existingGitRoot && !dockerContextDir && !actorDirHasGit && !stoppedEmpty;
+
+		if (!skipGitInit && !gitProvider) {
+			if (existingGitRoot) {
+				info({ message: `Skipped git init, because the Actor is inside the Git repository ${existingGitRoot}.` });
+			} else if (dockerContextDir) {
+				info({
+					message: `Skipped git init, because the Actor builds from ${cwd}. Initialize a repository there instead.`,
+				});
+			}
+		}
 
 		if (gitInitAttempted) {
 			try {
@@ -572,6 +626,8 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 
 		// Suggest install command if dependencies were not installed
 		const installCommandSuggestion = !dependenciesInstalled ? await getInstallCommandSuggestion(actFolderDir) : null;
+
+		const actorPath = pathFromCwd(actFolderDir);
 
 		// The Git path's clone makes it a repository too, not only `git init`.
 		const gitRepositoryInitialized = (gitInitAttempted && gitInitResult.success) || Boolean(actorDirHasGit);
@@ -595,7 +651,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 						actorId: gitResult.actorId,
 						account: gitSetup.account,
 					})
-				: buildNextSteps({ actorName, dependenciesInstalled, installCommandSuggestion, usesStandbyMode });
+				: buildNextSteps({ actorName, actorPath, dependenciesInstalled, installCommandSuggestion, usesStandbyMode });
 
 		const reportSuccess = !gitResult?.stopReason;
 
@@ -624,6 +680,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 			success({
 				message: formatCreateSuccessMessage({
 					actorName,
+					actorPath,
 					dependenciesInstalled,
 					postCreate: messages?.postCreate ?? null,
 					gitRepositoryInitialized,

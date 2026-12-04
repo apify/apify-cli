@@ -55,7 +55,7 @@ const FALLBACK_FIELDS = new Set(['readme', 'changelog']);
  * Without `dockerfile`, the worker takes the first of these that exists, relative to `.actor/`; with none, it copies
  * its built-in Node.js Dockerfile into the Docker context.
  */
-const DEFAULT_DOCKERFILE_PATHS = ['./Dockerfile', '../Dockerfile'];
+export const DEFAULT_DOCKERFILE_PATHS = ['./Dockerfile', '../Dockerfile'];
 
 interface PathField {
 	field: string;
