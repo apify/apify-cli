@@ -118,7 +118,7 @@
 	"devDependencies": {
 		"@apify/oxlint-config": "^0.4.1",
 		"@apify/tsconfig": "^0.2.0",
-		"@crawlee/types": "^3.18.2",
+		"@crawlee/types": "^4.0.0",
 		"@types/archiver": "^8.0.0",
 		"@types/bun": "^1.4.5",
 		"@types/execa": "^2.0.2",

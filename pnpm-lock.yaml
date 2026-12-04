@@ -321,8 +321,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@crawlee/types':
-        specifier: ^3.18.2
-        version: 3.18.2
+        specifier: ^4.0.0
+        version: 4.0.0
       '@types/archiver':
         specifier: ^8.0.0
         version: 8.0.0
@@ -1355,6 +1355,10 @@ packages:
   '@crawlee/types@3.18.2':
     resolution: {integrity: sha512-I1W/ozmusw6YaiGfhZicJA+er4McKN2RjhgnD8XJLc3BslUHXHJAGD1TZpzthhungpHPRTNtfYqm0zjvnC5PRg==}
     engines: {node: '>=16.0.0'}
+
+  '@crawlee/types@4.0.0':
+    resolution: {integrity: sha512-R/av8Fv9CuYmrLU2hNmVj3MSkZ+xXVVzEsgSPGBzjprytvk1Cuw6hL34AuKMlh8BnhxhaFXQRvwPI3+bQ/zu2A==}
+    engines: {node: '>=22.15.0'}
 
   '@crawlee/utils@3.18.2':
     resolution: {integrity: sha512-zG5Z6yXHji12h2EEbFTncRnqOLwBbMJLtviDGLCBt0lV6Jq8FrFS7CRGElMC2SZBonh+9xelWLILwNiBikSh+A==}
@@ -8681,10 +8685,13 @@ packages:
     resolution: {integrity: sha512-bXQPHHWVSyNtLfCd8GM4yg4i5Cq+y7pDuj5gs/hm5+3vQ3G4QieAQ9QybKl4p1THR3qqEiDa/w4kqVDjZ/sO5Q==}
     engines: {node: '>= 16'}
     peerDependencies:
+      css-to-react-native: '>= 3.2.0'
       react: '>= 16.8.0'
       react-dom: '>= 16.8.0'
       react-native: '>= 0.68.0'
     peerDependenciesMeta:
+      css-to-react-native:
+        optional: true
       react-dom:
         optional: true
       react-native:
@@ -10821,6 +10828,10 @@ snapshots:
       tslib: 2.9.1
 
   '@crawlee/types@3.18.2':
+    dependencies:
+      tslib: 2.9.1
+
+  '@crawlee/types@4.0.0':
     dependencies:
       tslib: 2.9.1
 
