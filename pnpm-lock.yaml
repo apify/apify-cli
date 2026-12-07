@@ -393,8 +393,8 @@ importers:
   website:
     dependencies:
       '@apify/docs-theme':
-        specifier: ^1.0.295
-        version: 1.0.295(bec93927c67465d26c36e760f48924e7)
+        specifier: ^1.0.296
+        version: 1.0.296(bec93927c67465d26c36e760f48924e7)
       '@docusaurus/core':
         specifier: ^3.10.2
         version: 3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@5.5.0)(svgo@3.3.5)(uglify-js@3.19.3))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(postcss@8.5.34)(svgo@3.3.5)(uglify-js@3.19.3))(@mdx-js/react@3.1.1(@types/react@19.3.3)(react@19.3.1))(@rspack/core@1.7.12)(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(debug@4.4.3(supports-color@5.5.0))(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@5.5.0)(svgo@3.3.5)(typescript@7.0.2)(uglify-js@3.19.3)
@@ -684,8 +684,8 @@ packages:
       react: '> 18.0.0'
       react-dom: '> 18.0.0'
 
-  '@apify/docs-theme@1.0.295':
-    resolution: {integrity: sha512-T61llsGhlP+6JQSYdLOfJiN7H0Denv9r7S8wlFZn72t/y1J1idVYLRxvNrcXaLwuwV7s3nXQTKtRJnxeo9jAVw==}
+  '@apify/docs-theme@1.0.296':
+    resolution: {integrity: sha512-0Vc3o7BIh94Tbtdi29LdYP5Qkbxb3fIaa8PAAje41wHQiL21lLDL5139r664owES5vez4xpjm6f/LR0ZPrpNfA==}
     peerDependencies:
       clsx: '*'
       react: '*'
@@ -739,13 +739,6 @@ packages:
     peerDependencies:
       react: 17.x || 18.x || 19.x
       react-dom: 17.x || 18.x || 19.x
-
-  '@apify/ui-library@1.177.1':
-    resolution: {integrity: sha512-c5E83EPCrROdhbdjKIxc+eTGgFNlRBDSxw7XiLQjNgUZfgsLSJBFIo6WOzLXuZJ291b25gf2vddh7k27ssulWw==}
-    peerDependencies:
-      react: 17.x || 18.x || 19.x
-      react-dom: 17.x || 18.x || 19.x
-      styled-components: ^6.1.19
 
   '@apify/ui-library@1.179.0':
     resolution: {integrity: sha512-ph6A14HNeTZKKZEGKAYiPSeXIKkro04U7mOrLQgXCWFjjqdBmBAQVmcXyqruMRqPe5NBePsMIvDieY413HoBYQ==}
@@ -9799,7 +9792,7 @@ snapshots:
     dependencies:
       '@algolia/autocomplete-js': 1.19.13(@algolia/client-search@5.65.1)(algoliasearch@4.27.0)(search-insights@2.17.3)
       '@algolia/autocomplete-theme-classic': 1.19.13
-      '@apify/ui-library': 1.177.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(styled-components@5.3.11(@babel/core@7.29.16(supports-color@5.5.0))(react-dom@19.3.1(react@19.3.1))(react-is@16.13.1)(react@19.3.1))(supports-color@5.5.0)
+      '@apify/ui-library': 1.179.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(styled-components@5.3.11(@babel/core@7.29.16(supports-color@5.5.0))(react-dom@19.3.1(react@19.3.1))(react-is@16.13.1)(react@19.3.1))(supports-color@5.5.0)
       algoliasearch: 4.27.0
       html-entities: 2.6.0
       react: 19.3.1
@@ -9817,7 +9810,7 @@ snapshots:
       - search-insights
       - supports-color
 
-  '@apify/docs-theme@1.0.295(bec93927c67465d26c36e760f48924e7)':
+  '@apify/docs-theme@1.0.296(bec93927c67465d26c36e760f48924e7)':
     dependencies:
       '@apify/docs-search-modal': 1.4.0(@algolia/client-search@5.65.1)(@babel/core@7.29.16(supports-color@5.5.0))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@16.13.1)(react@19.3.1)(search-insights@2.17.3)(supports-color@5.5.0)
       '@apify/ui-icons': 1.61.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -9928,7 +9921,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@apify/ui-library@1.177.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(styled-components@5.3.11(@babel/core@7.29.16(supports-color@5.5.0))(react-dom@19.3.1(react@19.3.1))(react-is@16.13.1)(react@19.3.1))(supports-color@5.5.0)':
+  '@apify/ui-library@1.179.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(styled-components@5.3.11(@babel/core@7.29.16(supports-color@5.5.0))(react-dom@19.3.1(react@19.3.1))(react-is@16.13.1)(react@19.3.1))(supports-color@5.5.0)':
     dependencies:
       '@apify/ui-icons': 1.61.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@floating-ui/react': 0.27.20(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
