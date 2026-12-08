@@ -1,4 +1,4 @@
-import { APIFY_STORAGE_TYPES, getApifyStorageClient, getDefaultStorageId } from '../../lib/actor.js';
+import { pushItemsToDefaultDataset } from '../../lib/actor.js';
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { readStdin } from '../../lib/commands/read-stdin.js';
@@ -42,9 +42,6 @@ export class ActorPushDataCommand extends ApifyCommand<typeof ActorPushDataComma
 			return;
 		}
 
-		const apifyClient = await getApifyStorageClient();
-		const defaultStoreId = getDefaultStorageId(APIFY_STORAGE_TYPES.DATASET);
-
 		let parsedData: Record<string, unknown> | Record<string, unknown>[];
 		try {
 			parsedData = JSON.parse(item.toString('utf8'));
@@ -52,6 +49,6 @@ export class ActorPushDataCommand extends ApifyCommand<typeof ActorPushDataComma
 			throw new Error(`Failed to parse data as JSON string: ${(err as Error).message}`);
 		}
 
-		await apifyClient.dataset(defaultStoreId).pushItems(parsedData);
+		await pushItemsToDefaultDataset(parsedData);
 	}
 }
