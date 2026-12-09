@@ -95,7 +95,7 @@ describe('apify run', () => {
 		await testRunCommand(RunCommand, {});
 
 		// check act output
-		const actOutputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT.json');
+		const actOutputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT');
 		const actOutput = JSON.parse(readFileSync(actOutputPath, 'utf8'));
 		expect(actOutput).toStrictEqual(expectOutput);
 	});
@@ -124,7 +124,7 @@ describe('apify run', () => {
 
 		await testRunCommand(RunCommand, {});
 
-		const actOutputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT.json');
+		const actOutputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT');
 
 		const localEnvVars = JSON.parse(readFileSync(actOutputPath, 'utf8'));
 		// Read from disk, not through getLocalUserInfo: `run` sources these from that same
@@ -165,7 +165,7 @@ describe('apify run', () => {
 
 		await testRunCommand(RunCommand, { flags_entrypoint: 'other' });
 
-		const actOutputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT.json');
+		const actOutputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT');
 
 		const localEnvVars = JSON.parse(readFileSync(actOutputPath, 'utf8'));
 		expect(localEnvVars[APIFY_ENV_VARS.PROXY_PASSWORD]).toStrictEqual(await storedSecret('proxy-password'));
@@ -173,9 +173,8 @@ describe('apify run', () => {
 		expect(localEnvVars[APIFY_ENV_VARS.TOKEN]).toStrictEqual(await storedSecret('token'));
 		expect(localEnvVars.TEST_LOCAL).toStrictEqual(testEnvVars.TEST_LOCAL);
 
-		const actOutputPath2 = joinPath(getLocalKeyValueStorePath(), 'owo.json');
-		const actOutput2 = JSON.parse(readFileSync(actOutputPath2, 'utf8'));
-		expect(actOutput2).toStrictEqual('uwu');
+		const actOutputPath2 = joinPath(getLocalKeyValueStorePath(), 'owo');
+		expect(readFileSync(actOutputPath2, 'utf8')).toStrictEqual('uwu');
 	});
 
 	it(`[api] run with env vars from "${DOTENV_FILE_NAME}" and direct path to script`, async () => {
@@ -203,7 +202,7 @@ describe('apify run', () => {
 
 		await testRunCommand(RunCommand, { flags_entrypoint: 'src/other.js' });
 
-		const actOutputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT.json');
+		const actOutputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT');
 
 		const localEnvVars = JSON.parse(readFileSync(actOutputPath, 'utf8'));
 		expect(localEnvVars[APIFY_ENV_VARS.PROXY_PASSWORD]).toStrictEqual(await storedSecret('proxy-password'));
@@ -211,9 +210,8 @@ describe('apify run', () => {
 		expect(localEnvVars[APIFY_ENV_VARS.TOKEN]).toStrictEqual(await storedSecret('token'));
 		expect(localEnvVars.TEST_LOCAL).toStrictEqual(testEnvVars.TEST_LOCAL);
 
-		const actOutputPath2 = joinPath(getLocalKeyValueStorePath(), 'two.json');
-		const actOutput2 = JSON.parse(readFileSync(actOutputPath2, 'utf8'));
-		expect(actOutput2).toStrictEqual('can play');
+		const actOutputPath2 = joinPath(getLocalKeyValueStorePath(), 'two');
+		expect(readFileSync(actOutputPath2, 'utf8')).toStrictEqual('can play');
 	});
 
 	it('run purge stores', async () => {
@@ -221,7 +219,7 @@ describe('apify run', () => {
 			myInput: 'value',
 		};
 		const actInputPath = joinPath(getLocalKeyValueStorePath(), 'INPUT.json');
-		const testJsonPath = joinPath(getLocalKeyValueStorePath(), 'TEST.json');
+		const testJsonPath = joinPath(getLocalKeyValueStorePath(), 'TEST');
 
 		writeFileSync(actInputPath, JSON.stringify(input, null, '\t'), { flag: 'w' });
 
@@ -280,7 +278,7 @@ writeFileSync(String.raw\`${joinPath('result.txt')}\`, 'hello world');
 		const actPath = joinPath('src/main.js');
 		const inputSchemaPath = joinPath('.actor', 'INPUT_SCHEMA.json');
 		const inputPath = joinPath(getLocalKeyValueStorePath(), 'INPUT.json');
-		const outputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT.json');
+		const outputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT');
 		const handPassedInput = JSON.stringify({ awesome: null });
 
 		beforeAll(() => {

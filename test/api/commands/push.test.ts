@@ -55,6 +55,7 @@ const { CreateCommand } = await import('../../../src/commands/create.js');
 const { ActorsPushCommand } = await import('../../../src/commands/actors/push.js');
 // The command sets the exit code on this mocked copy of `node:process`, not on the global one.
 const { default: commandProcess } = await import('node:process');
+const { InitCommand } = await import('../../../src/commands/init.js');
 
 describe('[api] apify push', () => {
 	const actorsForCleanup = new Set<string>();
@@ -275,6 +276,72 @@ describe('[api] apify push', () => {
 				actorJson.environmentVariables = originalEnvironmentVariables;
 				writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
 				await testActorClient.delete();
+			}
+		},
+		TEST_TIMEOUT,
+	);
+
+	it(
+		'should not rewrite current Actor envVars when environmentVariables is empty',
+		async () => {
+			const existingEnvVars = [{ name: 'MY_TEST', value: 'myValue' }];
+			const testActor = await testUserClient.actors().create({
+				...TEST_ACTOR,
+				versions: [{ ...TEST_ACTOR.versions![0], envVars: existingEnvVars }],
+				name: useUniqueId('cli-push-empty-env-vars'),
+			});
+			actorsForCleanup.add(testActor.id);
+			const testActorClient = testUserClient.actor(testActor.id);
+
+			const originalActorJson = readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8');
+			try {
+				const actorJson = JSON.parse(originalActorJson);
+				actorJson.environmentVariables = {};
+				writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
+
+				await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_force: true });
+
+				const testActorVersion = await testActorClient.version(actorJson.version).get();
+				// The Actor was created without source files, so this proves the push updated the version.
+				expect((testActorVersion as any).sourceFiles).not.toHaveLength(0);
+				expect(testActorVersion!.envVars).to.be.eql(existingEnvVars);
+			} finally {
+				writeFileSync(joinPath(LOCAL_CONFIG_PATH), originalActorJson, { flag: 'w' });
+			}
+		},
+		TEST_TIMEOUT,
+	);
+
+	it(
+		'should not rewrite current Actor envVars after apify init',
+		async () => {
+			const existingEnvVars = [{ name: 'MY_TEST', value: 'myValue' }];
+			const testActor = await testUserClient.actors().create({
+				...TEST_ACTOR,
+				versions: [{ ...TEST_ACTOR.versions![0], envVars: existingEnvVars }],
+				name: useUniqueId('cli-push-init-env-vars'),
+			});
+			actorsForCleanup.add(testActor.id);
+			const testActorClient = testUserClient.actor(testActor.id);
+
+			const originalActorJson = readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8');
+			try {
+				unlinkSync(joinPath(LOCAL_CONFIG_PATH));
+				await testRunCommand(InitCommand, { args_actorName: ACTOR_NAME, flags_yes: true });
+				resetCwdCaches();
+
+				const actorJson = JSON.parse(readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8'));
+				expect(actorJson).not.toHaveProperty('environmentVariables');
+
+				await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_force: true });
+
+				const testActorVersion = await testActorClient.version(actorJson.version).get();
+				// The Actor was created without source files, so this proves the push updated the version.
+				expect((testActorVersion as any).sourceFiles).not.toHaveLength(0);
+				expect(testActorVersion!.envVars).to.be.eql(existingEnvVars);
+			} finally {
+				writeFileSync(joinPath(LOCAL_CONFIG_PATH), originalActorJson, { flag: 'w' });
+				resetCwdCaches();
 			}
 		},
 		TEST_TIMEOUT,

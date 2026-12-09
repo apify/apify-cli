@@ -16,11 +16,11 @@ To upgrade a project:
 
 `~/.apify/secrets.json` isn't deleted. Remove it when you don't need it anymore.
 
-# Migration from 1.13.x to 1.14.0
+# Migration from 1.14.x to 1.15.0
 
 ## Breaking change: apify push no longer uploads environmentVariables
 
-`apify push` used to send `environmentVariables` from `.actor/actor.json` to the Actor version on the Apify platform. That replaced the whole list of the version's env vars, so variables set only in Apify Console were deleted on every push.
+`apify push` used to send `environmentVariables` from `.actor/actor.json` to the Actor version on the Apify platform. That replaced the whole list of the version's env vars, so variables set only in Apify Console were deleted.
 
 Now `apify push` deploys code only and never changes the platform env vars. CLI-pushed Actors and Actors built from a Git repository behave the same. `environmentVariables` in `.actor/actor.json` still applies to `apify run`.
 
