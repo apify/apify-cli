@@ -169,6 +169,33 @@ describe('readDotEnv', () => {
 		expect(vars).toEqual({ TOKEN: `abc${spaces}def`, QUOTED: `abc${spaces}def` });
 	});
 
+	it('reads inline comments, an unclosed quote, text after a closing quote, and escapes in single quotes and backticks', () => {
+		// OPEN comes after the last double quote: an unclosed quote runs to the next one, also on a later line.
+		const dotEnv = read(
+			[
+				'INLINE=3000 # dev',
+				'HASH=abc#def',
+				'TRAILING="x" trailing',
+				"SINGLE='a\\nb'",
+				'BACKTICK=`a\\nb`',
+				'OPEN="abc',
+				'AFTER=1',
+				'',
+			].join('\n'),
+		);
+
+		expect(dotEnv.vars).toEqual({
+			INLINE: '3000',
+			HASH: 'abc',
+			TRAILING: 'x',
+			SINGLE: 'a\\nb',
+			BACKTICK: 'a\\nb',
+			OPEN: '"abc',
+			AFTER: '1',
+		});
+		expect(dotEnv.malformedLines).toEqual([]);
+	});
+
 	it('keeps the last value of a duplicate key', () => {
 		expect(read('A=one\nA=two\n').vars).toEqual({ A: 'two' });
 	});
