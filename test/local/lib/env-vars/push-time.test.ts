@@ -57,11 +57,13 @@ describe('keepLocalCopyCurrentForPush', () => {
 	it('swallows a missing .actor/actor.json', async () => {
 		const get = vitest.fn().mockResolvedValue({ modifiedAt: new Date(Date.now() - HOUR_MS) });
 		rmSync(join(actorDir, '.actor'), { recursive: true });
+		writeFileSync(join(actorDir, 'main.js'), '');
 
 		const afterWrite = await keepLocalCopyCurrentForPush(targetWith(get));
 		get.mockResolvedValue({ modifiedAt: new Date(Date.now() + HOUR_MS) });
 
 		await expect(afterWrite()).resolves.toBeUndefined();
+		expect(get).toHaveBeenCalledTimes(2);
 	});
 
 	it("doesn't move the time of .actor/actor.json back", async () => {
