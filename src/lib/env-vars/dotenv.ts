@@ -35,6 +35,8 @@ const trimSpaces = (text: string) => {
 /**
  * Parses .env content like `util.parseEnv` on Node.js 22.16 and later, on every Node.js version: on 22.1 to 22.15 and
  * 23, `util.parseEnv` turns a line without `=`, an indented comment, or `=` in a last-line value into wrong variables.
+ * The CLI has its own parser because `engines` (>=22) still allows those versions, and because `util.parseEnv` can't
+ * report malformed lines by number. Revisit it when `engines` no longer allows them.
  * Unlike `util.parseEnv`, a value of only spaces is empty instead of taking the next line, `export NAME=` sets `NAME`,
  * and an indented comment is always a comment. A line that isn't `NAME=value` with a valid env var name isn't in
  * `vars`: only its number is kept, so its content is never printed. Neither is a value with a NUL character, which a
