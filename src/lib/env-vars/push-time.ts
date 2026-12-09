@@ -1,4 +1,4 @@
-import { statSync, utimesSync } from 'node:fs';
+import { existsSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { LOCAL_CONFIG_PATH } from '../consts.js';
@@ -23,6 +23,10 @@ export async function keepLocalCopyCurrentForPush(target: EnvTarget): Promise<()
 	// With --actor, the files in the current directory aren't that Actor's.
 	if (!target.actorConfig) return doNothing;
 
+	const configPath = join(target.actorDir, LOCAL_CONFIG_PATH);
+	// A legacy apify.json Actor has no file to touch.
+	if (!existsSync(configPath)) return doNothing;
+
 	const actorClient = target.client.actor(target.actor.id);
 
 	try {
@@ -39,7 +43,6 @@ export async function keepLocalCopyCurrentForPush(target: EnvTarget): Promise<()
 			const modifiedMs = (await actorClient.get())?.modifiedAt?.valueOf();
 			if (!modifiedMs) return;
 
-			const configPath = join(target.actorDir, LOCAL_CONFIG_PATH);
 			const { atime, mtimeMs } = statSync(configPath);
 
 			// Whole seconds: a fraction can round down when written, and the file would still look older.
