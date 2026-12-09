@@ -164,7 +164,7 @@ describe('apify env push', () => {
 		const output = JSON.parse(stdout());
 		expect(output).toEqual({
 			ok: true,
-			operation: 'env-push',
+			operation: 'env.push',
 			actor: { id: 'actor-1', name: 'tester/my-actor' },
 			version: '0.0',
 			prune: false,
@@ -272,7 +272,7 @@ describe('apify env push', () => {
 		expect(stderr()).toContain('Rebuild the Actor before runs see the change');
 
 		const output = JSON.parse(stdout());
-		expect(output).toMatchObject({ ok: false, operation: 'env-push', prune: false, confirmed: true });
+		expect(output).toMatchObject({ ok: false, operation: 'env.push', prune: false, confirmed: true });
 		expect(output.changes).toEqual([
 			{ name: 'API_KEY', action: 'replace-secret', isSecret: true, result: 'failed', error: 'Concurrent update' },
 			{ name: 'CHANGED', action: 'update', isSecret: false, result: 'done' },

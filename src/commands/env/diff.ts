@@ -72,7 +72,7 @@ export class EnvDiffCommand extends ApifyCommand<typeof EnvDiffCommand> {
 		if (this.flags.json) {
 			printJsonToStdout({
 				ok: true,
-				operation: 'env-diff',
+				operation: 'env.diff',
 				...targetJson(target),
 				inSync,
 				onlyInDotEnv,
