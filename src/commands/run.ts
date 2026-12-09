@@ -24,7 +24,7 @@ import {
 	SUPPORTED_NODEJS_VERSION,
 } from '../lib/consts.js';
 import { warnDeprecated } from '../lib/env-vars/deprecations.js';
-import { describeMalformedLines, readDotEnv } from '../lib/env-vars/dotenv.js';
+import { describeMalformedLines, describeShellOverrides, readDotEnv } from '../lib/env-vars/dotenv.js';
 import { hasLegacyEnvVars } from '../lib/env-vars/legacy.js';
 import { execWithLog } from '../lib/exec.js';
 import { useActorConfig } from '../lib/hooks/useActorConfig.js';
@@ -242,6 +242,8 @@ export class RunCommand extends ApifyCommand<typeof RunCommand> {
 		const dotEnv = readDotEnv(cwd);
 		const malformedLinesWarning = describeMalformedLines(dotEnv);
 		if (malformedLinesWarning) warning({ message: malformedLinesWarning });
+		const shellOverridesWarning = describeShellOverrides(dotEnv, process.env, process.platform);
+		if (shellOverridesWarning) warning({ message: shellOverridesWarning });
 		const dotEnvVars = dotEnv.vars;
 		cliDebugPrint('[run] loaded .env', { keys: Object.keys(dotEnvVars).length });
 
@@ -437,7 +439,13 @@ export class RunCommand extends ApifyCommand<typeof RunCommand> {
 		if (userId) localEnvVars[APIFY_ENV_VARS.USER_ID] = userId;
 		if (token) localEnvVars[APIFY_ENV_VARS.TOKEN] = token;
 		if (localConfig!.environmentVariables) {
-			const updatedEnv = replaceSecretsValue(localConfig!.environmentVariables as Record<string, string>, undefined, {
+			// .env wins over these names anyway, so a secret they reference doesn't need to be in the local secrets store.
+			const environmentVariables = Object.fromEntries(
+				Object.entries(localConfig!.environmentVariables as Record<string, string>).filter(
+					([name]) => !Object.hasOwn(dotEnvVars, name),
+				),
+			);
+			const updatedEnv = replaceSecretsValue(environmentVariables, undefined, {
 				allowMissing: this.flags.allowMissingSecrets,
 			});
 			Object.assign(localEnvVars, updatedEnv);
