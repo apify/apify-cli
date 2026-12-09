@@ -1,11 +1,26 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import chalk from 'chalk';
 import jju from 'jju';
 
 import { CommandExitCodes, LOCAL_CONFIG_PATH, SECRETS_FILE_PATH } from '../consts.js';
+import { info, success, warning } from '../outputs.js';
+import {
+	checkDotEnvWritable,
+	type DotEnvFile,
+	ensureDotEnvGitignored,
+	isDotEnvGitignored,
+	isValidDotEnvName,
+	readDotEnv,
+	updateDotEnvContent,
+	writeDotEnv,
+} from './dotenv.js';
 import { envFail } from './errors.js';
-import { SECRET_REF_PATTERN } from './legacy.js';
+import { countLegacyEnvVars, SECRET_REF_PATTERN } from './legacy.js';
+
+const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const plural = (count: number) => `${count} ${count === 1 ? 'variable' : 'variables'}`;
 
 export interface ActorJsonDocument {
 	path: string;
@@ -110,5 +125,143 @@ export function removeEnvironmentVariablesFromActorJson(actorDir: string): void 
 		writeFileSync(path, jju.update(text, config));
 	} catch (err) {
 		envFail(`Couldn't write ${path}: ${(err as Error).message}`, CommandExitCodes.InvalidActorJson);
+	}
+}
+
+export interface EnvMigrationSource {
+	/** `environmentVariables` as actor.json has it. */
+	env: Record<string, unknown>;
+	values: Record<string, string>;
+	missingSecrets: { key: string; secretName: string }[];
+	dotEnv: DotEnvFile;
+}
+
+/**
+ * Resolves the values of `environmentVariables` and reads `.env`. Fails on a name that can't be in `.env`, on a secret
+ * that isn't stored (unless `allowMissingSecrets`), and on a secrets store or a `.env` that can't be read.
+ */
+export function readEnvMigrationSource(
+	actorDir: string,
+	env: Record<string, unknown>,
+	{ allowMissingSecrets }: { allowMissingSecrets: boolean },
+): EnvMigrationSource {
+	const invalidNames = Object.keys(env)
+		.filter((name) => !isValidDotEnvName(name))
+		.sort(byName);
+	if (invalidNames.length) {
+		envFail(
+			`These names in .actor/actor.json can't be in .env: ${invalidNames.join(', ')}. A name in .env can only have letters, digits, and underscores, and can't start with a digit. Rename them, then run the command again.`,
+		);
+	}
+
+	// Only read the secrets store when something refers to it, so a broken store doesn't stop a project without references.
+	const secrets = countLegacyEnvVars(env).secretRefsCount > 0 ? readLegacySecrets() : {};
+	const { values, missingSecrets } = resolveLegacyEnvVars(env, secrets);
+
+	const missingNames = [...new Set(missingSecrets.map(({ secretName }) => secretName))].sort(byName);
+	if (missingNames.length && !allowMissingSecrets) {
+		envFail(
+			`These secrets aren't in the local secrets store: ${missingNames.join(', ')}. Pass --allow-missing-secrets to write their keys empty, then fill in their values in .env.`,
+		);
+	}
+
+	return { env, values, missingSecrets, dotEnv: readDotEnv(actorDir) };
+}
+
+export interface EnvMigrationPlan {
+	/** What moves, by name only, and what else changes. It never holds a value. */
+	description: string;
+	/** The new content of `.env`, or undefined when no key lands in it. */
+	content: string | undefined;
+	names: string[];
+	added: string[];
+	conflicts: string[];
+	/** The secrets that aren't stored and whose keys land in `.env` empty. */
+	writtenEmpty: string[];
+}
+
+/** Plans the move without changing a file. Fails when `.env` can't take a value. */
+export async function planEnvMigration(
+	actorDir: string,
+	{ env, values, missingSecrets, dotEnv }: EnvMigrationSource,
+): Promise<EnvMigrationPlan> {
+	// actor.json order, so new keys land in .env in the order the project had them.
+	const newKeys = Object.keys(values).filter((name) => !Object.hasOwn(dotEnv.vars, name));
+	const names = Object.keys(values).sort(byName);
+	const added = [...newKeys].sort(byName);
+	const conflicts = names.filter((name) => Object.hasOwn(dotEnv.vars, name) && dotEnv.vars[name] !== values[name]);
+	const alreadyThere = names.filter((name) => Object.hasOwn(dotEnv.vars, name) && dotEnv.vars[name] === values[name]);
+
+	// Built before the prompt, so a value that can't be written fails before anything changes.
+	let content: string | undefined;
+	if (newKeys.length) {
+		checkDotEnvWritable(actorDir);
+		content = updateDotEnvContent(dotEnv.content, Object.fromEntries(newKeys.map((name) => [name, values[name]])));
+	}
+
+	const missingByKey = new Map(missingSecrets.map(({ key, secretName }) => [key, secretName]));
+	const describeSource = (name: string) => {
+		const raw = env[name];
+		if (missingByKey.has(name)) return ` (empty: secret ${missingByKey.get(name)} isn't in the local secrets store)`;
+		return typeof raw === 'string' && SECRET_REF_PATTERN.test(raw) ? ` (from secret ${raw.slice(1)})` : '';
+	};
+
+	const lines = [
+		...added.map((name) => `  ${chalk.green('+')} ${name}${describeSource(name)}`),
+		...alreadyThere.map((name) => `  ${chalk.gray('=')} ${name} (already in .env)`),
+		...conflicts.map((name) => `  ${chalk.yellow('~')} ${name} (.env keeps its value; actor.json has a different one)`),
+	];
+	const gitignored = await isDotEnvGitignored(actorDir);
+
+	return {
+		description: [
+			names.length
+				? `Moving "environmentVariables" from .actor/actor.json to ${dotEnv.path}:`
+				: '"environmentVariables" in .actor/actor.json is empty, so no variables move to .env.',
+			...lines,
+			...(gitignored ? [] : [`Adding .env to .gitignore.`]),
+			'Removing "environmentVariables" from .actor/actor.json.',
+		].join('\n'),
+		content,
+		names,
+		added,
+		conflicts,
+		// Only keys that land in .env are written empty; a key already there keeps its value.
+		writtenEmpty: [
+			...new Set(missingSecrets.filter(({ key }) => newKeys.includes(key)).map(({ secretName }) => secretName)),
+		].sort(byName),
+	};
+}
+
+/**
+ * Carries out the plan and says what it did. `stdout` sends the result line to stdout, as `apify env migrate` does; a
+ * command with its own output on stdout keeps it on stderr.
+ */
+export async function applyEnvMigration(
+	actorDir: string,
+	{ content, names, added, conflicts }: EnvMigrationPlan,
+	{ stdout }: { stdout: boolean },
+): Promise<void> {
+	// .gitignore first, so the resolved secrets never land in a .env that Git would pick up.
+	const { added: gitignoreUpdated, tracked } = await ensureDotEnvGitignored(actorDir);
+	if (gitignoreUpdated) info({ message: 'Added .env to .gitignore.' });
+	if (tracked) {
+		warning({
+			message: ".env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git rm --cached .env.",
+		});
+	}
+
+	// .env before actor.json: a failure in between leaves the values in both files, never in neither.
+	if (content !== undefined) writeDotEnv(actorDir, content);
+	removeEnvironmentVariablesFromActorJson(actorDir);
+
+	for (const name of conflicts) {
+		warning({ message: `Kept the .env value of ${name}; actor.json had a different one.` });
+	}
+
+	success({ message: `Moved ${plural(added.length)} to .env.`, stdout });
+
+	if (names.length) {
+		info({ message: 'Next step: run apify env push to set these values on the platform.' });
 	}
 }
