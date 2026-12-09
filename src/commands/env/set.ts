@@ -67,6 +67,11 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 			required: true,
 			description: 'Name of the env var.',
 		}),
+		// Catches a value passed as an argument, so the command can refuse it.
+		value: Args.string({
+			catchAll: true,
+			hidden: true,
+		}),
 	};
 
 	static override flags = {
@@ -84,8 +89,15 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	};
 
 	async run() {
-		const { name } = this.args;
+		const { name, value: valueArgument } = this.args;
 		const { secret, plain } = this.flags;
+
+		// Never echoed: it's probably the value.
+		if (valueArgument !== undefined) {
+			envFail(
+				"apify env set doesn't read the value from the command line, so nothing was set. The extra argument may now be in your shell history; if it holds a secret, rotate it. Pass only the name, then type the value at the prompt or pipe it in.",
+			);
+		}
 
 		if (secret === false) {
 			envFail("apify env set doesn't take --no-secret. To store the value as plain text, pass --plain.");
@@ -99,7 +111,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 			envFail('Pass either --secret or --plain, not both.');
 		}
 
-		validateEnvVarName(name);
+		validateEnvVarName(name, { takesValue: true });
 		const shownName = escapeName(name);
 
 		const target = await resolveEnvTarget(this.flags);

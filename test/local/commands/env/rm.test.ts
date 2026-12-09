@@ -142,6 +142,8 @@ describe('apify env rm', () => {
 
 		expect(process.exitCode).toBe(5);
 		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(logMessages.error.join('\n')).toContain('An env var name can\'t contain "=". Pass only the name.');
+		expect(logMessages.error.join('\n')).not.toContain('value');
 	});
 
 	it('escapes control characters in the name it prints', async () => {

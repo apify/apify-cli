@@ -3,10 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 
+import stripAnsi from 'strip-ansi';
+
+import { EnvIndexCommand } from '../../../../src/commands/env/_index.js';
 import { EnvLsCommand } from '../../../../src/commands/env/ls.js';
 import { EnvRmCommand } from '../../../../src/commands/env/rm.js';
 import { EnvSetCommand } from '../../../../src/commands/env/set.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { registerCommandForHelpGeneration, renderHelpForCommand } from '../../../../src/lib/command-framework/help.js';
 import { actorJsonMtimeMs, HOUR_MS, pushWouldAskForForce } from '../../../__setup__/env-push-time.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
@@ -95,7 +99,73 @@ const expectNoValue = (instance: unknown) => {
 const rebuildReminder =
 	'Rebuild the Actor before runs see the change: apify builds create tester/my-actor --version 0.0';
 
+describe('apify env', () => {
+	it('registers set and rm under apify env', async () => {
+		const { apifyCommands } = await import('../../../../src/commands/_register.js');
+
+		expect(apifyCommands).toContain(EnvIndexCommand);
+		expect(EnvIndexCommand.subcommands).toEqual(expect.arrayContaining([EnvSetCommand, EnvRmCommand]));
+	});
+});
+
 describe('apify env set', () => {
+	it('stops with exit code 5 on a value passed as an argument, without printing it', async () => {
+		const instance = await testRunCommand(EnvSetCommand, {
+			args_name: 'API_KEY',
+			args_value: SECRET_VALUE,
+			flags_dir: actorDir,
+		});
+
+		expect(process.exitCode).toBe(5);
+		const errors = logMessages.error.join('\n');
+		expect(errors).toContain("apify env set doesn't read the value from the command line, so nothing was set.");
+		expect(errors).toContain('may now be in your shell history');
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+		expectNoValue(instance);
+	});
+
+	it('keeps the value argument out of help, and documents the one-line prompt', () => {
+		registerCommandForHelpGeneration('apify', EnvSetCommand);
+		const help = stripAnsi(renderHelpForCommand(EnvSetCommand));
+
+		expect(help).toContain('<name>');
+		expect(help).not.toContain('[value]');
+		const argumentsSection = help.slice(help.indexOf('ARGUMENTS'), help.indexOf('FLAGS'));
+		expect(argumentsSection).toContain('name');
+		expect(argumentsSection).not.toMatch(/^\s+value\b/m);
+		expect(help).toContain('apify env set PRIVATE_KEY < key.pem');
+		expect(help.replace(/\s+/g, ' ')).toContain('cuts a pasted multi-line value at the first line');
+	});
+
+	it('keeps a plain value out of --json', async () => {
+		const instance = await testRunCommand(EnvSetCommand, {
+			args_name: 'LOG_LEVEL',
+			flags_dir: actorDir,
+			flags_plain: true,
+			flags_json: true,
+		});
+
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'LOG_LEVEL', value: SECRET_VALUE, isSecret: false });
+		expect(JSON.parse(logMessages.log.join('\n'))).toMatchObject({ name: 'LOG_LEVEL', isSecret: false });
+		expectNoValue(instance);
+	});
+
+	it('keeps the value out of an API error that carries the request body', async () => {
+		const requestError = Object.assign(new Error('Request failed'), {
+			config: { data: JSON.stringify({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true }) },
+		});
+		envPlatform.failNext('create', 'NEW_VAR', requestError);
+
+		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(1);
+		expect(logMessages.error.join('\n')).toContain(
+			"Couldn't set NEW_VAR on tester/my-actor version 0.0: Request failed",
+		);
+		expectNoValue(instance);
+	});
+
 	it('creates a secret from stdin by default', async () => {
 		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
 
