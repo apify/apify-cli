@@ -22,20 +22,24 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override name = 'set' as const;
 
 	static override description =
-		'Creates an env var on an Actor version, or updates it when it exists. The value comes from a prompt or standard input, never from an argument, so it stays out of shell history.';
+		'Creates an env var on an Actor version, or updates it when it exists. A new env var is a secret unless --plain is passed. The value comes from a prompt or from standard input, never from an argument, so it stays out of the shell history.';
 
 	static override examples = [
 		{
 			description: 'Set a secret env var on the Actor in the current directory. Prompts for the value.',
-			command: 'apify env set API_KEY --secret',
+			command: 'apify env set API_KEY',
 		},
 		{
 			description: 'Set a secret env var from standard input, for scripts and agents.',
-			command: `printf '%s' "$API_KEY" | apify env set API_KEY --secret`,
+			command: `printf '%s' "$API_KEY" | apify env set API_KEY`,
 		},
 		{
-			description: 'Set an env var on an Actor without a local project.',
-			command: 'apify env set LOG_LEVEL --actor username/my-actor',
+			description: 'Set a plain env var on an Actor without a local project.',
+			command: 'apify env set LOG_LEVEL --plain --actor username/my-actor',
+		},
+		{
+			description: 'Turn an existing plain env var into a secret. Prompts for the value.',
+			command: 'apify env set API_KEY --secret',
 		},
 	];
 
@@ -61,20 +65,38 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		...envTargetFlags,
 		secret: Flags.boolean({
 			description:
-				'Store the value as a secret, which no one can read back. Use --no-secret to store it as plain text. An existing variable keeps its type when neither is passed.',
+				'Store the value as a secret, which no one can read back. New env vars are secrets anyway, so use it to turn an existing plain env var into a secret.',
+			required: false,
+		}),
+		plain: Flags.boolean({
+			description:
+				'Store the value as plain text, which apify env ls and Apify Console show. Without --plain or --secret, a new env var is a secret and an existing one keeps its type.',
 			required: false,
 		}),
 	};
 
 	async run() {
 		const { name } = this.args;
+		const { secret, plain } = this.flags;
+
+		if (secret === false) {
+			envFail("apify env set doesn't take --no-secret. To store the value as plain text, pass --plain.");
+		}
+
+		if (plain === false) {
+			envFail("apify env set doesn't take --no-plain. To store the value as a secret, pass --secret.");
+		}
+
+		if (secret && plain) {
+			envFail('Pass either --secret or --plain, not both.');
+		}
 
 		validateEnvVarName(name);
 		const shownName = escapeName(name);
 
 		const target = await resolveEnvTarget(this.flags);
 		const existing = await getPlatformEnvVar(target, name);
-		const isSecret = this.flags.secret ?? existing?.isSecret ?? false;
+		const isSecret = plain ? false : (secret ?? existing?.isSecret ?? true);
 
 		const value = await readEnvVarValue({ name: shownName, masked: isSecret });
 		validateEnvVarValue(shownName, value);

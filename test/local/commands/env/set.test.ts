@@ -95,14 +95,26 @@ const rebuildReminder =
 	'Rebuild the Actor before runs see the change: apify builds create tester/my-actor --version 0.0';
 
 describe('apify env set', () => {
-	it('creates a plain variable from stdin by default', async () => {
+	it('creates a secret from stdin by default', async () => {
 		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
 
-		expect(envVarsOnPlatform()).toContainEqual({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: false });
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true });
 		expect(envPlatform.writes).toEqual([{ method: 'create', actorId: 'actor-1', version: '0.0', name: 'NEW_VAR' }]);
-		expect(logMessages.log.join('\n')).toContain('Created NEW_VAR on tester/my-actor version 0.0.');
+		expect(logMessages.log.join('\n')).toContain('Created NEW_VAR (secret) on tester/my-actor version 0.0.');
 		expect(logMessages.error.join('\n')).toContain(rebuildReminder);
 		expect(process.exitCode).toBeUndefined();
+		expectNoValue(instance);
+	});
+
+	it('creates a plain variable with --plain', async () => {
+		const instance = await testRunCommand(EnvSetCommand, {
+			args_name: 'NEW_VAR',
+			flags_dir: actorDir,
+			flags_plain: true,
+		});
+
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: false });
+		expect(logMessages.log.join('\n')).toContain('Created NEW_VAR on tester/my-actor version 0.0.');
 		expectNoValue(instance);
 	});
 
@@ -135,16 +147,48 @@ describe('apify env set', () => {
 		expect(logMessages.log.join('\n')).toContain('Updated LOG_LEVEL on tester/my-actor version 0.0.');
 	});
 
-	it('changes a secret to plain with --no-secret', async () => {
+	it('changes a secret to plain with --plain', async () => {
 		const instance = await testRunCommand(EnvSetCommand, {
 			args_name: 'API_KEY',
 			flags_dir: actorDir,
-			flags_secret: false,
+			flags_plain: true,
 		});
 
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: SECRET_VALUE, isSecret: false });
 		expect(logMessages.error.join('\n')).toContain('Changed API_KEY from secret to plain.');
 		expectNoValue(instance);
+	});
+
+	it('rejects --no-secret before any API call and points to --plain', async () => {
+		await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', flags_dir: actorDir, flags_secret: false });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain("apify env set doesn't take --no-secret.");
+		expect(logMessages.error.join('\n')).toContain('pass --plain');
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+	});
+
+	it('rejects --no-plain before any API call', async () => {
+		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir, flags_plain: false });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain("apify env set doesn't take --no-plain.");
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+	});
+
+	it('fails with exit code 5 on --secret together with --plain, before any API call', async () => {
+		await testRunCommand(EnvSetCommand, {
+			args_name: 'LOG_LEVEL',
+			flags_dir: actorDir,
+			flags_secret: true,
+			flags_plain: true,
+		});
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain('Pass either --secret or --plain, not both.');
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
 	});
 
 	it('changes a plain variable to secret with --secret', async () => {
@@ -217,16 +261,16 @@ describe('apify env set', () => {
 	it('escapes control characters in the name it prints', async () => {
 		await testRunCommand(EnvSetCommand, { args_name: 'CLEAR\u001b[2J', flags_dir: actorDir });
 
-		expect(envVarsOnPlatform()).toContainEqual({ name: 'CLEAR\u001b[2J', value: SECRET_VALUE, isSecret: false });
-		expect(logMessages.log.join('\n')).toContain('Created CLEAR\\x1b[2J on tester/my-actor version 0.0.');
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'CLEAR\u001b[2J', value: SECRET_VALUE, isSecret: true });
+		expect(logMessages.log.join('\n')).toContain('Created CLEAR\\x1b[2J (secret) on tester/my-actor version 0.0.');
 		expect(`${logMessages.log.join('\n')}\n${logMessages.error.join('\n')}`).not.toContain('\u001b[2J');
 	});
 
 	it('escapes a newline in the name it prints, so the name stays on one line', async () => {
 		await testRunCommand(EnvSetCommand, { args_name: 'X\n✔ Forged', flags_dir: actorDir });
 
-		expect(envVarsOnPlatform()).toContainEqual({ name: 'X\n✔ Forged', value: SECRET_VALUE, isSecret: false });
-		expect(logMessages.log.join('\n')).toContain('Created X\\x0a✔ Forged on tester/my-actor version 0.0.');
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'X\n✔ Forged', value: SECRET_VALUE, isSecret: true });
+		expect(logMessages.log.join('\n')).toContain('Created X\\x0a✔ Forged (secret) on tester/my-actor version 0.0.');
 		expect(`${logMessages.log.join('\n')}\n${logMessages.error.join('\n')}`).not.toContain('\n✔ Forged');
 	});
 
@@ -263,12 +307,40 @@ describe('apify env set', () => {
 		expectNoValue(instance);
 	});
 
-	it('uses the plain prompt in a terminal for a new variable without --secret', async () => {
+	it('masks the prompt in a terminal for a new variable without a flag', async () => {
 		stdin.isTTY = true;
 
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
 
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR:' });
+		expect(userInput).not.toHaveBeenCalled();
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true });
+	});
+
+	it('masks the prompt in a terminal when --secret turns a plain variable into a secret', async () => {
+		stdin.isTTY = true;
+
+		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir, flags_secret: true });
+
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL:' });
+		expect(userInput).not.toHaveBeenCalled();
+	});
+
+	it('uses the plain prompt in a terminal with --plain', async () => {
+		stdin.isTTY = true;
+
+		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, flags_plain: true });
+
 		expect(userInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR:' });
+		expect(maskedInput).not.toHaveBeenCalled();
+	});
+
+	it('uses the plain prompt in a terminal when a plain variable stays plain', async () => {
+		stdin.isTTY = true;
+
+		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir });
+
+		expect(userInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL:' });
 		expect(maskedInput).not.toHaveBeenCalled();
 	});
 
