@@ -99,7 +99,9 @@ export class CommandHelp extends BaseCommandRenderer {
 
 		const finalString = [baseString];
 
-		const args = Object.entries(this.command.args ?? {}) as [string, TaggedArgBuilder<ArgTag, unknown>][];
+		const args = (Object.entries(this.command.args ?? {}) as [string, TaggedArgBuilder<ArgTag, unknown>][]).filter(
+			([, arg]) => !arg.hidden,
+		);
 
 		if (args.length) {
 			for (const [argName, arg] of args) {

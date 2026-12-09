@@ -58,11 +58,14 @@ export async function deletePlatformEnvVar(target: EnvTarget, name: string) {
 	await versionClientFor(target).envVar(name).delete();
 }
 
-/** Fails unless the name has 1-100 characters and no "=". A name with "=" isn't echoed: it may hold a value. */
-export function validateEnvVarName(name: string): void {
+/**
+ * Fails unless the name has 1-100 characters and no "=". A name with "=" isn't echoed: it may hold a value. Pass
+ * `takesValue` for a command that reads a value, so the error says where the value goes instead.
+ */
+export function validateEnvVarName(name: string, { takesValue = false } = {}): void {
 	if (name.includes('=')) {
 		envFail(
-			'An env var name can\'t contain "=". Pass only the name: the command prompts for the value or reads it from standard input.',
+			`An env var name can't contain "=". Pass only the name${takesValue ? ': the command prompts for the value or reads it from standard input' : ''}.`,
 		);
 	}
 
