@@ -44,7 +44,7 @@ export class EnvLsCommand extends ApifyCommand<typeof EnvLsCommand> {
 		if (this.flags.json) {
 			printJsonToStdout({
 				ok: true,
-				operation: 'env-ls',
+				operation: 'env.ls',
 				...targetJson(target),
 				envVars: envVars.map(({ name, isSecret, value }) =>
 					isSecret ? { name, isSecret } : { name, isSecret, value },
