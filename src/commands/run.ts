@@ -23,7 +23,7 @@ import {
 	MINIMUM_SUPPORTED_PYTHON_VERSION,
 	SUPPORTED_NODEJS_VERSION,
 } from '../lib/consts.js';
-import { describeMalformedLines, readDotEnv } from '../lib/env-vars/dotenv.js';
+import { describeMalformedLines, describeShellOverrides, readDotEnv } from '../lib/env-vars/dotenv.js';
 import { execWithLog } from '../lib/exec.js';
 import { useActorConfig } from '../lib/hooks/useActorConfig.js';
 import { ProjectLanguage, useCwdProject } from '../lib/hooks/useCwdProject.js';
@@ -238,6 +238,8 @@ export class RunCommand extends ApifyCommand<typeof RunCommand> {
 		const dotEnv = readDotEnv(cwd);
 		const malformedLinesWarning = describeMalformedLines(dotEnv);
 		if (malformedLinesWarning) warning({ message: malformedLinesWarning });
+		const shellOverridesWarning = describeShellOverrides(dotEnv, process.env, process.platform);
+		if (shellOverridesWarning) warning({ message: shellOverridesWarning });
 		const dotEnvVars = dotEnv.vars;
 		cliDebugPrint('[run] loaded .env', { keys: Object.keys(dotEnvVars).length });
 

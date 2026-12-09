@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 
-import { describeMalformedLines, getDotEnvPath, readDotEnv } from '../../../../src/lib/env-vars/dotenv.js';
+import {
+	describeMalformedLines,
+	describeShellOverrides,
+	getDotEnvPath,
+	readDotEnv,
+} from '../../../../src/lib/env-vars/dotenv.js';
 
 describe('readDotEnv', () => {
 	let actorDir: string;
@@ -208,5 +213,37 @@ describe('describeMalformedLines', () => {
 
 	it('returns undefined when no line is malformed', () => {
 		expect(describeMalformedLines({ path: '/actor/.env', malformedLines: [] })).toBeUndefined();
+	});
+});
+
+describe('describeShellOverrides', () => {
+	const dotEnv = (vars: Record<string, string>) => ({ path: '/actor/.env', vars });
+
+	it('names, sorted, the vars whose value differs from the shell, including an empty value', () => {
+		expect(
+			describeShellOverrides(
+				dotEnv({ LOG_LEVEL: 'debug', SAME: 'same', EMPTIED: '', ONLY_DOTENV: 'x', APP_MODE: 'dev' }),
+				{ LOG_LEVEL: 'info', SAME: 'same', EMPTIED: 'value', APP_MODE: 'prod' },
+				'linux',
+			),
+		).toBe('/actor/.env overrides 3 shell variables: APP_MODE, EMPTIED, LOG_LEVEL.');
+		expect(describeShellOverrides(dotEnv({ PATH: '/bin' }), { PATH: '/usr/bin' }, 'linux')).toBe(
+			'/actor/.env overrides 1 shell variable: PATH.',
+		);
+	});
+
+	it('returns undefined when no value differs', () => {
+		expect(describeShellOverrides(dotEnv({ SAME: 'same', NEW: 'x' }), { SAME: 'same' }, 'linux')).toBeUndefined();
+	});
+
+	it('matches names case-insensitively only on Windows', () => {
+		expect(describeShellOverrides(dotEnv({ Path: '/bin' }), { PATH: '/usr/bin' }, 'win32')).toBe(
+			'/actor/.env overrides 1 shell variable: Path.',
+		);
+		expect(describeShellOverrides(dotEnv({ Path: '/bin' }), { PATH: '/usr/bin' }, 'darwin')).toBeUndefined();
+	});
+
+	it("doesn't read inherited properties as shell values", () => {
+		expect(describeShellOverrides(dotEnv({ constructor: 'x' }), {}, 'linux')).toBeUndefined();
 	});
 });

@@ -162,6 +162,35 @@ writeFileSync(String.raw\`${resultPath}\`, JSON.stringify(Object.fromEntries(nam
 		expect(stderr).not.toContain('hunter2');
 	});
 
+	it('warns once, sorted and without values, about .env vars that replace a different shell value', async () => {
+		vitest.stubEnv('LOG_LEVEL', 'info-from-shell');
+		vitest.stubEnv('APP_MODE', 'prod-from-shell');
+		vitest.stubEnv('EMPTIED', 'emptied-from-shell');
+		vitest.stubEnv('SAME_VALUE', 'same-in-both');
+		writeFileSync(
+			joinPath('.env'),
+			'LOG_LEVEL=debug-from-file\nSAME_VALUE=same-in-both\nAPP_MODE=dev-from-file\nEMPTIED=\nONLY_IN_DOTENV=only-from-file\nFROM_DOTENV=dotenv\n',
+		);
+
+		const env = await runAndReadEnv();
+
+		expect(env.FROM_DOTENV).toBe('dotenv');
+		const stderr = logMessages.error.join('\n');
+		expect(stderr).toContain(`${joinPath('.env')} overrides 3 shell variables: APP_MODE, EMPTIED, LOG_LEVEL.`);
+		expect(stderr.match(/shell variable/g)).toHaveLength(1);
+		expect(stderr).not.toMatch(/SAME_VALUE|ONLY_IN_DOTENV|from-shell|from-file|same-in-both/);
+	});
+
+	it("doesn't warn about .env vars that only replace environmentVariables or a CLI-set var", async () => {
+		setEnvironmentVariables({ FROM_ACTOR_JSON: 'actor-json' });
+		writeFileSync(joinPath('.env'), 'FROM_ACTOR_JSON=dotenv\nCRAWLEE_PURGE_ON_START=dotenv\n');
+
+		const env = await runAndReadEnv();
+
+		expect(env.FROM_ACTOR_JSON).toBe('dotenv');
+		expect(logMessages.error.join('\n')).not.toContain('shell variable');
+	});
+
 	it('runs with a missing @secret in environmentVariables when .env sets the same name', async () => {
 		setEnvironmentVariables({ SECRET_REF: '@notInLocalSecrets', FROM_ACTOR_JSON: 'actor-json' });
 		writeFileSync(joinPath('.env'), 'SECRET_REF=dotenv\n');

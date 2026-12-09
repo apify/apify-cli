@@ -100,6 +100,29 @@ export function describeMalformedLines({
 	return `Skipped ${malformedLines.length} malformed ${lines} in ${path} (${lines} ${malformedLines.join(', ')}).`;
 }
 
+/**
+ * A warning that names the variables of .env whose value differs from the one in `shellEnv`, sorted, or undefined
+ * when there are none. It never prints a value. Env var names aren't case-sensitive on Windows (`platform` "win32").
+ */
+export function describeShellOverrides(
+	{ path, vars }: Pick<DotEnvFile, 'path' | 'vars'>,
+	shellEnv: Record<string, string | undefined>,
+	platform: NodeJS.Platform,
+): string | undefined {
+	const normalize = platform === 'win32' ? (name: string) => name.toUpperCase() : (name: string) => name;
+	const shellValues = new Map(Object.entries(shellEnv).map(([name, value]) => [normalize(name), value]));
+	const names = Object.keys(vars)
+		.filter((name) => {
+			const shellValue = shellValues.get(normalize(name));
+			return shellValue !== undefined && shellValue !== vars[name];
+		})
+		.sort();
+	if (!names.length) return undefined;
+
+	const variables = names.length === 1 ? 'variable' : 'variables';
+	return `${path} overrides ${names.length} shell ${variables}: ${names.join(', ')}.`;
+}
+
 export function getDotEnvPath(actorDir: string): string {
 	return join(actorDir, DOTENV_FILE_NAME);
 }
