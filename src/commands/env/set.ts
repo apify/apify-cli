@@ -19,6 +19,9 @@ import { printJsonToStdout } from '../../lib/utils.js';
 
 const typeName = (isSecret: boolean) => (isSecret ? 'secret' : 'plain');
 
+/** Quotes a word for a POSIX shell unless it's safe as it is. */
+const shellQuote = (word: string) => (/^[\w%+,./:=@-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`);
+
 export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override name = 'set' as const;
 
@@ -99,7 +102,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		const existing = await getPlatformEnvVar(target, name);
 		const isSecret = plain ? false : (secret ?? existing?.isSecret ?? true);
 
-		const value = await readEnvVarValue({ name: shownName, masked: isSecret });
+		const value = await readEnvVarValue({ name: shownName, masked: isSecret, pipeCommand: this.pipeCommand() });
 		validateEnvVarValue(shownName, value);
 
 		const afterWrite = await keepLocalCopyCurrentForPush(target);
@@ -137,5 +140,20 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		}
 
 		printRebuildReminder(target);
+	}
+
+	/** This invocation without the value, with the name and flag values quoted for the shell. */
+	private pipeCommand(): string {
+		const { plain, secret, dir, actor, version, profile } = this.flags;
+		const words = ['apify', 'env', 'set', shellQuote(this.args.name)];
+
+		if (plain) words.push('--plain');
+		if (secret) words.push('--secret');
+
+		for (const [flag, value] of Object.entries({ dir, actor, version, profile })) {
+			if (value) words.push(`--${flag}`, shellQuote(value));
+		}
+
+		return escapeName(words.join(' '));
 	}
 }

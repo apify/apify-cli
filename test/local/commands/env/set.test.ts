@@ -250,6 +250,46 @@ describe('apify env set', () => {
 		expect(envPlatform.writes).toEqual([]);
 	});
 
+	it('suggests piping the value into the same command, with the flags of the user', async () => {
+		stdin.data = undefined;
+
+		await testRunCommand(EnvSetCommand, {
+			args_name: 'NEW_VAR',
+			flags_dir: actorDir,
+			flags_plain: true,
+			flags_version: '0.0',
+		});
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			`pipe it: printf '%s' "$VALUE" | apify env set NEW_VAR --plain --dir ${actorDir} --version 0.0`,
+		);
+	});
+
+	it('keeps --secret and --actor in the suggested command', async () => {
+		stdin.data = undefined;
+
+		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_actor: 'tester/my-actor', flags_secret: true });
+
+		expect(logMessages.error.join('\n')).toContain(
+			`pipe it: printf '%s' "$VALUE" | apify env set LOG_LEVEL --secret --actor tester/my-actor`,
+		);
+	});
+
+	it('quotes the name and the flag values in the suggested command for the shell', async () => {
+		stdin.data = undefined;
+		const spacedDir = join(actorDir, "it's here");
+		mkdirSync(join(spacedDir, '.actor'), { recursive: true });
+		writeFileSync(join(spacedDir, '.actor', 'actor.json'), JSON.stringify({ actorSpecification: 1, name: 'my-actor' }));
+
+		await testRunCommand(EnvSetCommand, { args_name: "MY 'VAR", flags_dir: spacedDir });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			`pipe it: printf '%s' "$VALUE" | apify env set 'MY '\\''VAR' --dir '${actorDir}/it'\\''s here'`,
+		);
+	});
+
 	it('fails on an invalid name before any API call, without echoing a value in it', async () => {
 		await testRunCommand(EnvSetCommand, { args_name: `API_KEY=${SECRET_VALUE}`, flags_dir: actorDir });
 
