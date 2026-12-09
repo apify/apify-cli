@@ -1,6 +1,7 @@
 import type { Actor, ActorChargeEvent, ActorTaggedBuild, ApifyApiError, ApifyClient, Build, User } from 'apify-client';
 import chalk from 'chalk';
 
+import { fetchActorListing, getActorListingLabel } from '../../lib/actor-listing.js';
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { Flags } from '../../lib/command-framework/flags.js';
@@ -198,7 +199,11 @@ export class ActorsInfoCommand extends ApifyCommand<typeof ActorsInfoCommand> {
 		}
 
 		if (actorInfo.isPublic) {
-			message.push('', `${chalk.yellow('Actor is')} ${chalk.green('PUBLIC')}`);
+			// Only an account that may write the Actor can read its listing; for anyone else it stays unknown.
+			const listing = await fetchActorListing(ctx.id);
+			const listingLabel = listing ? ` ${chalk.gray('|')} ${chalk.cyan(getActorListingLabel(listing))}` : '';
+
+			message.push('', `${chalk.yellow('Actor is')} ${chalk.green('PUBLIC')}${listingLabel}`);
 		} else {
 			message.push('', `${chalk.yellow('Actor is')} ${chalk.cyan('PRIVATE')}`);
 		}
