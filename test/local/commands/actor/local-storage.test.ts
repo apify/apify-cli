@@ -181,6 +181,24 @@ describe('local actor storage commands', () => {
 		expect(readFileSync(join(kvs, 'T.txt'), 'utf8')).toBe('x');
 	});
 
+	it('uses the SDK 4 layout when the store only holds the INPUT that apify run wrote', async () => {
+		const { kvs } = useStorage();
+		mkdirSync(kvs, { recursive: true });
+		await writeKvsRecord({
+			storePath: kvs,
+			key: 'INPUT',
+			fileName: 'INPUT.json',
+			contentType: 'application/json',
+			body: '{}',
+		});
+		await testRunCommand(ActorSetValueCommand, {
+			args_key: 'OUT',
+			args_value: '{"ok":true}',
+		});
+		expect(readdirSync(kvs).sort()).toEqual(['INPUT.__metadata__.json', 'INPUT.json', 'OUT', 'OUT.__metadata__.json']);
+		expect(JSON.parse(await getValue('INPUT'))).toEqual({});
+	});
+
 	it('leaves the SDK 4 record "B.json" alone when deleting the missing key "B"', async () => {
 		const { kvs } = useStorage('js4');
 		await writeKvsRecord({
