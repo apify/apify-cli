@@ -36,7 +36,7 @@ MYSQL_PASSWORD='p4ss word'
 1. `environmentVariables` in `.actor/actor.json` (deprecated, see [Deprecations](#deprecations)).
 1. `.env`.
 
-`.env` wins over every other source, including the variables the CLI sets.
+`.env` wins over every other source, including the variables the CLI sets. When it replaces a different value from your shell, `apify run` warns with the variable names, never their values.
 
 ### `.env` stays on your machine
 
