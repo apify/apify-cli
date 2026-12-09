@@ -26,6 +26,8 @@ export interface FakeActor {
 	username: string;
 	name: string;
 	versions: { versionNumber: string; envVars: FakeEnvVar[] }[];
+	/** Returned by `get`; every successful write moves it, as on the platform. */
+	modifiedAt?: Date;
 }
 
 type WriteMethod = 'create' | 'update' | 'delete';
@@ -45,6 +47,8 @@ export function createEnvPlatformMock() {
 		actors: [] as FakeActor[],
 		/** Makes the fake API return secret values too, so a test can check that the CLI drops them. */
 		leakSecretValues: false,
+		/** The `modifiedAt` a write gives the Actor; the current time when unset. */
+		modifiedAtOnWrite: undefined as Date | undefined,
 	};
 
 	/** The API returns secrets without their value. */
@@ -71,6 +75,7 @@ export function createEnvPlatformMock() {
 		}
 
 		writes.push({ method, actorId: actor.id, version, name });
+		actor.modifiedAt = state.modifiedAtOnWrite ?? new Date();
 	};
 
 	const client = {
@@ -90,6 +95,7 @@ export function createEnvPlatformMock() {
 						id: actor.id,
 						username: actor.username,
 						name: actor.name,
+						modifiedAt: actor.modifiedAt,
 						versions: actor.versions.map(({ versionNumber }) => ({ versionNumber })),
 					};
 				},
@@ -156,6 +162,7 @@ export function createEnvPlatformMock() {
 			state.user = { id: 'user-id', username: 'tester' };
 			state.actors = [];
 			state.leakSecretValues = false;
+			state.modifiedAtOnWrite = undefined;
 			writes.length = 0;
 			pendingFailures.length = 0;
 		},

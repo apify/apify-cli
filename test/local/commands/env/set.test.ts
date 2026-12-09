@@ -7,6 +7,7 @@ import { EnvLsCommand } from '../../../../src/commands/env/ls.js';
 import { EnvRmCommand } from '../../../../src/commands/env/rm.js';
 import { EnvSetCommand } from '../../../../src/commands/env/set.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { actorJsonMtimeMs, HOUR_MS, pushWouldAskForForce } from '../../../__setup__/env-push-time.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
 
@@ -368,5 +369,61 @@ describe('apify env set', () => {
 
 		expectNoValue(setInstance);
 		expectNoValue(rmInstance);
+	});
+});
+
+describe('apify env set and the next apify push', () => {
+	const actor = () => envPlatform.state.actors[0];
+
+	// The write lands later than the local files by a margin, so without the fix push would ask for --force.
+	const platformUpToDateWithLocal = () => {
+		actor().modifiedAt = new Date(Date.now() - HOUR_MS);
+		envPlatform.state.modifiedAtOnWrite = new Date(Date.now() + HOUR_MS);
+	};
+
+	it('moves the time of .actor/actor.json up to the new modifiedAt when the local copy was up to date', async () => {
+		platformUpToDateWithLocal();
+		expect(await pushWouldAskForForce(actorDir, actor().modifiedAt)).toBe(false);
+
+		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(actor().modifiedAt).toEqual(envPlatform.state.modifiedAtOnWrite);
+		expect(actorJsonMtimeMs(actorDir)).toBeGreaterThanOrEqual(actor().modifiedAt!.valueOf());
+		expect(await pushWouldAskForForce(actorDir, actor().modifiedAt)).toBe(false);
+	});
+
+	it('changes nothing when the local copy was already older than the platform', async () => {
+		actor().modifiedAt = new Date(Date.now() + HOUR_MS);
+		envPlatform.state.modifiedAtOnWrite = new Date(Date.now() + 2 * HOUR_MS);
+		const mtimeBefore = actorJsonMtimeMs(actorDir);
+
+		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(actorJsonMtimeMs(actorDir)).toBe(mtimeBefore);
+		expect(await pushWouldAskForForce(actorDir, actor().modifiedAt)).toBe(true);
+	});
+
+	it('changes nothing with --actor, even next to a local Actor folder', async () => {
+		platformUpToDateWithLocal();
+		const mtimeBefore = actorJsonMtimeMs(actorDir);
+
+		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, flags_actor: 'tester/my-actor' });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(envPlatform.writes).toHaveLength(1);
+		expect(actorJsonMtimeMs(actorDir)).toBe(mtimeBefore);
+	});
+
+	it('changes nothing when the write fails', async () => {
+		platformUpToDateWithLocal();
+		envPlatform.failNext('create', 'NEW_VAR', new Error('Request failed'));
+		const mtimeBefore = actorJsonMtimeMs(actorDir);
+
+		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(1);
+		expect(actorJsonMtimeMs(actorDir)).toBe(mtimeBefore);
 	});
 });

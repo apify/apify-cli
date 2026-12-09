@@ -11,6 +11,7 @@ import {
 	validateEnvVarName,
 	validateEnvVarValue,
 } from '../../lib/env-vars/platform.js';
+import { keepLocalCopyCurrentForPush } from '../../lib/env-vars/push-time.js';
 import { resolveEnvTarget } from '../../lib/env-vars/target.js';
 import { readEnvVarValue } from '../../lib/env-vars/value-input.js';
 import { info, success } from '../../lib/outputs.js';
@@ -101,6 +102,8 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		const value = await readEnvVarValue({ name: shownName, masked: isSecret });
 		validateEnvVarValue(shownName, value);
 
+		const afterWrite = await keepLocalCopyCurrentForPush(target);
+
 		try {
 			if (existing) {
 				await updatePlatformEnvVar(target, { name, value, isSecret });
@@ -110,6 +113,8 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		} catch (err) {
 			envFail(`Couldn't set ${shownName} on ${describeTarget(target)}: ${(err as Error).message}`, 1);
 		}
+
+		await afterWrite();
 
 		if (existing && existing.isSecret !== isSecret) {
 			info({ message: `Changed ${shownName} from ${typeName(existing.isSecret)} to ${typeName(isSecret)}.` });
