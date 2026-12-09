@@ -1,10 +1,8 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-
-import { cryptoRandomObjectId } from '@apify/utilities';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 
 import { AUTH_FILE_PATH } from './consts.js';
 import type { SecretKind } from './credentials.js';
-import { ensureApifyDirectory } from './files.js';
+import { atomicWriteJson } from './files.js';
 import { warning } from './outputs.js';
 import { cliDebugPrint } from './utils/cliDebugPrint.js';
 
@@ -100,21 +98,6 @@ export function readAuthFile(): AuthFile {
 
 export function writeAuthFile(data: AuthFile) {
 	atomicWriteJson(AUTH_FILE_PATH(), data);
-}
-
-/** Temp file then rename: two CLI processes can run at once, and a torn file reads as logged out. */
-function atomicWriteJson(path: string, data: unknown) {
-	ensureApifyDirectory(path);
-
-	const tempPath = `${path}.tmp-${cryptoRandomObjectId(8)}`;
-
-	try {
-		writeFileSync(tempPath, JSON.stringify(data, null, '\t'), { mode: 0o600 });
-		renameSync(tempPath, path);
-	} catch (err) {
-		rmSync(tempPath, { force: true });
-		throw err;
-	}
 }
 
 function v1Profile(file: LegacyAuthFile): AuthProfile {
