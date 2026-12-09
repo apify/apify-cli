@@ -125,7 +125,7 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 			if (!json) return;
 			printJsonToStdout({
 				ok: changes.every((change) => change.result !== 'failed'),
-				operation: 'env-push',
+				operation: 'env.push',
 				...targetJson(target),
 				prune,
 				confirmed,

@@ -105,7 +105,7 @@ describe('[api] apify env push', () => {
 
 			expect(process.exitCode).toBeFalsy();
 			const output = JSON.parse(logMessages.log.join('\n'));
-			expect(output).toMatchObject({ ok: true, operation: 'env-push', confirmed: true });
+			expect(output).toMatchObject({ ok: true, operation: 'env.push', confirmed: true });
 			expect(output.changes).toEqual([
 				{ name: 'API_KEY', action: 'skip-empty', isSecret: true },
 				{ name: 'CHANGED', action: 'update', isSecret: false, result: 'done' },
