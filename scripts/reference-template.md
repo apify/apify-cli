@@ -55,7 +55,7 @@ These commands handle the deployment workflow of Actors to Apify platform. Use t
 
 #### Actor environment variables
 
-Use these commands to manage the environment variables of an Actor version on Apify platform.
+Use these commands to manage the environment variables of an Actor version on Apify platform, and to keep them in sync with a local `.env` file.
 
 <!-- prettier-ignore-start -->
 <!-- actor-env-commands-start -->
