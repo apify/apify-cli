@@ -6,6 +6,7 @@ import { envFail } from '../../lib/env-vars/errors.js';
 import { envTargetFlags } from '../../lib/env-vars/flags.js';
 import { describeTarget, escapeName, printRebuildReminder, targetJson } from '../../lib/env-vars/output.js';
 import { deletePlatformEnvVar, getPlatformEnvVar, validateEnvVarName } from '../../lib/env-vars/platform.js';
+import { keepLocalCopyCurrentForPush } from '../../lib/env-vars/push-time.js';
 import { resolveEnvTarget } from '../../lib/env-vars/target.js';
 import { useYesNoConfirm } from '../../lib/hooks/user-confirmations/useYesNoConfirm.js';
 import { info, success } from '../../lib/outputs.js';
@@ -73,11 +74,15 @@ export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 			return;
 		}
 
+		const afterWrite = await keepLocalCopyCurrentForPush(target);
+
 		try {
 			await deletePlatformEnvVar(target, name);
 		} catch (err) {
 			envFail(`Couldn't delete ${shownName} from ${describeTarget(target)}: ${(err as Error).message}`, 1);
 		}
+
+		await afterWrite();
 
 		if (this.flags.json) {
 			printJsonToStdout({ ok: true, operation: 'env.rm', ...targetJson(target), name });
