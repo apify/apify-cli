@@ -162,6 +162,30 @@ writeFileSync(String.raw\`${resultPath}\`, JSON.stringify(Object.fromEntries(nam
 		expect(stderr).not.toContain('hunter2');
 	});
 
+	it('runs with a missing @secret in environmentVariables when .env sets the same name', async () => {
+		setEnvironmentVariables({ SECRET_REF: '@notInLocalSecrets', FROM_ACTOR_JSON: 'actor-json' });
+		writeFileSync(joinPath('.env'), 'SECRET_REF=dotenv\n');
+
+		const env = await runAndReadEnv();
+
+		expect(env.SECRET_REF).toBe('dotenv');
+		expect(env.FROM_ACTOR_JSON).toBe('actor-json');
+		expect(process.exitCode).toBeFalsy();
+		expect(logMessages.error.join('\n')).not.toContain('notInLocalSecrets');
+	});
+
+	it("still stops on a missing @secret in environmentVariables that .env doesn't set", async () => {
+		setEnvironmentVariables({ SECRET_REF: '@notInLocalSecrets' });
+		writeFileSync(joinPath('.env'), 'FROM_DOTENV=dotenv\n');
+
+		await testRunCommand(RunCommand, {});
+
+		// The command framework sets this exit code on the global process.
+		expect(process.exitCode).toBe(1);
+		expect(logMessages.error.join('\n')).toMatch(/The following secrets are missing:\n\s+- notInLocalSecrets/);
+		expect(existsSync(resultPath)).toBe(false);
+	});
+
 	it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 		'stops before purging storage when .env cannot be read',
 		async () => {

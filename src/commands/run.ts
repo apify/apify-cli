@@ -433,7 +433,13 @@ export class RunCommand extends ApifyCommand<typeof RunCommand> {
 		if (userId) localEnvVars[APIFY_ENV_VARS.USER_ID] = userId;
 		if (token) localEnvVars[APIFY_ENV_VARS.TOKEN] = token;
 		if (localConfig!.environmentVariables) {
-			const updatedEnv = replaceSecretsValue(localConfig!.environmentVariables as Record<string, string>, undefined, {
+			// .env wins over these names anyway, so a secret they reference doesn't need to be in the local secrets store.
+			const environmentVariables = Object.fromEntries(
+				Object.entries(localConfig!.environmentVariables as Record<string, string>).filter(
+					([name]) => !Object.hasOwn(dotEnvVars, name),
+				),
+			);
+			const updatedEnv = replaceSecretsValue(environmentVariables, undefined, {
 				allowMissing: this.flags.allowMissingSecrets,
 			});
 			Object.assign(localEnvVars, updatedEnv);
