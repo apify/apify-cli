@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
@@ -23,7 +25,7 @@ const ACTOR_ID = 'aBcD1234efGh';
 const actor = {
 	id: ACTOR_ID,
 	name: actName,
-	// Older than any local file, so the "modified on the platform" check never trips.
+	// Older than any local file, so the "modified on the platform" check never trips unless a test moves it.
 	modifiedAt: new Date(0),
 	taggedBuilds: { latest: { buildId: 'build1' } },
 };
@@ -150,6 +152,7 @@ let originalExitCode: typeof process.exitCode;
 beforeEach(async () => {
 	originalExitCode = process.exitCode;
 	commandProcess.exitCode = undefined;
+	actor.modifiedAt = new Date(0);
 	versionUpdate.mockClear();
 	yesNoConfirm.mockClear();
 	resetCwdCaches();
@@ -223,6 +226,58 @@ describe('apify push with environmentVariables in actor.json', () => {
 		expect(JSON.parse(logMessages.log[0])).toMatchObject({ ok: true, operation: 'push', actor: { id: ACTOR_ID } });
 		expect(stderr()).toContain('Moved 1 variable to .env.');
 		expect(readActorJson()).toBe(actorJsonWithout());
+	});
+
+	describe('when the Actor changed on the platform after the last local edit', () => {
+		// Says yes once the Actor has changed on the platform, before the migration writes its files.
+		const answerYesAfterPlatformChange = () =>
+			yesNoConfirm.mockImplementationOnce(async () => {
+				await sleep(50);
+				actor.modifiedAt = new Date();
+				await sleep(50);
+				return true;
+			});
+
+		it('still stops on the newer changes after a yes', async () => {
+			writeActorJson({ PLAIN: PLAIN_VALUE });
+			answerYesAfterPlatformChange();
+
+			await run();
+
+			expect(readActorJson()).toBe(actorJsonWithout());
+			expect(readDotEnvFile()).toBe(`PLAIN='${PLAIN_VALUE}'\n`);
+			expect(stderr()).toContain('has newer changes than your local copy');
+			expect(versionUpdate).not.toHaveBeenCalled();
+			expectNoValues();
+		});
+
+		it('still stops on the newer changes after a yes in a monorepo', async () => {
+			const git = (...args: string[]) => execFileSync('git', args, { cwd: joinPath(), stdio: 'ignore' });
+			const monorepoActorJson = joinPath('actors', 'a', LOCAL_CONFIG_PATH);
+			mkdirSync(dirname(monorepoActorJson), { recursive: true });
+			writeFileSync(joinPath('Dockerfile'), 'FROM apify/actor-node:20\n');
+			writeFileSync(
+				monorepoActorJson,
+				JSON.stringify({
+					...BASE_CONFIG,
+					dockerContextDir: '../../..',
+					dockerfile: '../../../Dockerfile',
+					environmentVariables: { PLAIN: PLAIN_VALUE },
+				}),
+			);
+			git('init', '--quiet');
+			git('add', '.');
+			git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'init');
+			answerYesAfterPlatformChange();
+
+			await run({ flags_dir: 'actors/a' });
+
+			expect(readFileSync(monorepoActorJson, 'utf8')).not.toContain('environmentVariables');
+			expect(readFileSync(joinPath('actors', 'a', '.env'), 'utf8')).toBe(`PLAIN='${PLAIN_VALUE}'\n`);
+			expect(stderr()).toContain('has newer changes than your local copy');
+			expect(versionUpdate).not.toHaveBeenCalled();
+			expectNoValues();
+		});
 	});
 
 	it('stops as before and changes nothing on a no', async () => {

@@ -354,6 +354,17 @@ const resolveLinksForUpload = (root: string, files: string[], actorPath: string,
 	return files.flatMap((file) => expand(file, []));
 };
 
+/** When the newest of the files changed last, by mtime or ctime. A file that can't be read is left out. */
+const newestModifiedMs = (root: string, files: string[]) =>
+	files.reduce((newestMs, file) => {
+		try {
+			const { mtimeMs, ctimeMs } = statSync(join(root, file));
+			return Math.max(newestMs, mtimeMs, ctimeMs);
+		} catch {
+			return newestMs;
+		}
+	}, 0);
+
 /**
  * The Actor folder goes as an ordinary push of it would send it: its .gitignore and .actorignore apply, negations
  * included, and an ignored folder that was picked or named with --dir goes too. Only a file whose link leads out of
@@ -756,8 +767,12 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 			secretRefsCount: (this.telemetryData.push?.secretRefsCount ?? 0) + envVarCounts.secretRefsCount,
 		};
 
+		// The migration rewrites actor.json, so the check for newer changes on the platform takes the Actor folder's time
+		// from before it.
+		const modifiedMsBeforeMigration = envVarCounts.envVarsCount ? newestModifiedMs(cwd, filePathsToPush) : 0;
+		const migrated = await offerEnvMigration(cwd, actorConfig);
 		// A migration can add a .gitignore, so the files are listed again.
-		if (await offerEnvMigration(cwd, actorConfig)) {
+		if (migrated) {
 			filePathsToPush = await getActorLocalFilePaths(cwd);
 		}
 
@@ -903,13 +918,16 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 
 			// Check when was files modified last
 			const mostRecentModifiedFileMs = uploadedFiles.reduce((modifiedMs, filePath) => {
+				// The Actor folder after a migration, which has just written to it.
+				if (migrated && (!actorPath || filePath.startsWith(`${actorPath}/`))) return modifiedMs;
+
 				const { mtimeMs, ctimeMs } = statSync(join(uploadRoot, filePath));
 
 				// Sometimes it's possible mtimeMs is some messed up value (like 2000/01/01 midnight), then we want to check created if it's newer
 				const fileModifiedMs = mtimeMs > ctimeMs ? mtimeMs : ctimeMs;
 
 				return modifiedMs > fileModifiedMs ? modifiedMs : fileModifiedMs;
-			}, 0);
+			}, modifiedMsBeforeMigration);
 			const actorModifiedMs = client?.modifiedAt.valueOf();
 
 			if (
