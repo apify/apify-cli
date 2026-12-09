@@ -24,7 +24,7 @@ import {
 	SUPPORTED_NODEJS_VERSION,
 } from '../lib/consts.js';
 import { describeMalformedLines, readDotEnv } from '../lib/env-vars/dotenv.js';
-import { assertNoLegacyEnvVars } from '../lib/env-vars/legacy.js';
+import { offerEnvMigration } from '../lib/env-vars/migrate.js';
 import { execWithLog } from '../lib/exec.js';
 import { useActorConfig } from '../lib/hooks/useActorConfig.js';
 import { ProjectLanguage, useCwdProject } from '../lib/hooks/useCwdProject.js';
@@ -229,7 +229,7 @@ export class RunCommand extends ApifyCommand<typeof RunCommand> {
 
 		const { config: localConfig } = localConfigResult.unwrap();
 
-		assertNoLegacyEnvVars(localConfig);
+		await offerEnvMigration(cwd, localConfig);
 
 		// Read .env before purging storage or writing input, so an unreadable file stops the run with nothing changed.
 		const dotEnv = readDotEnv(cwd);

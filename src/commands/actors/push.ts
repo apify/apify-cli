@@ -33,7 +33,8 @@ import {
 	resolveDockerContext,
 	toPosix,
 } from '../../lib/docker-context.js';
-import { assertNoLegacyEnvVars, countLegacyEnvVars } from '../../lib/env-vars/legacy.js';
+import { countLegacyEnvVars } from '../../lib/env-vars/legacy.js';
+import { offerEnvMigration } from '../../lib/env-vars/migrate.js';
 import { sumFilesSizeInBytes } from '../../lib/files.js';
 import { findActorDirs, type FoundActorDir, toPosixRelative } from '../../lib/find-actor-dirs.js';
 import { isAbortingJobOnSignal, useAbortJobOnSignal } from '../../lib/hooks/useAbortJobOnSignal.js';
@@ -716,7 +717,7 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 
 	/** The single-Actor push: `cwd` is the Actor directory. Returns the result once a build was started. */
 	private async pushActor(cwd: string, collectedFilePaths?: string[]): Promise<PushResult | undefined> {
-		const filePathsToPush = collectedFilePaths ?? (await getActorLocalFilePaths(cwd));
+		let filePathsToPush = collectedFilePaths ?? (await getActorLocalFilePaths(cwd));
 
 		if (!filePathsToPush.length) {
 			error({ message: 'You need to call this command from a folder that has an Actor in it!' });
@@ -755,7 +756,10 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 			secretRefsCount: (this.telemetryData.push?.secretRefsCount ?? 0) + envVarCounts.secretRefsCount,
 		};
 
-		assertNoLegacyEnvVars(actorConfig);
+		// A migration can add a .gitignore, so the files are listed again.
+		if (await offerEnvMigration(cwd, actorConfig)) {
+			filePathsToPush = await getActorLocalFilePaths(cwd);
+		}
 
 		// A monorepo Actor builds from a Docker context above its folder, so the push uploads its repository
 		// (or, outside Git, the context) and tells the platform where the Actor lies in it.

@@ -22,11 +22,13 @@ export function hasLegacyEnvVars(config: Record<string, unknown> | undefined): b
 	return countLegacyEnvVars(config?.environmentVariables).envVarsCount > 0;
 }
 
+export const LEGACY_ENV_VARS_NOTICE = '"environmentVariables" in .actor/actor.json is no longer supported.';
+
 /** Fails with exit code 5 when actor.json has a non-empty environmentVariables object. An empty one is ignored. */
 export function assertNoLegacyEnvVars(config: Record<string, unknown> | undefined): void {
 	if (hasLegacyEnvVars(config)) {
 		envFail(
-			'"environmentVariables" in .actor/actor.json is no longer supported. Run apify env migrate to move the values to .env.',
+			`${LEGACY_ENV_VARS_NOTICE} Run apify env migrate to move the values to .env.`,
 			CommandExitCodes.InvalidActorJson,
 		);
 	}

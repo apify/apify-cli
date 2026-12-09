@@ -1,13 +1,15 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { accessSync, constants, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import chalk from 'chalk';
 import jju from 'jju';
 
 import { CommandExitCodes, LOCAL_CONFIG_PATH, SECRETS_FILE_PATH } from '../consts.js';
+import { useYesNoConfirm } from '../hooks/user-confirmations/useYesNoConfirm.js';
 import { info, success, warning } from '../outputs.js';
 import {
 	checkDotEnvWritable,
+	describeMalformedLines,
 	type DotEnvFile,
 	ensureDotEnvGitignored,
 	isDotEnvGitignored,
@@ -17,7 +19,13 @@ import {
 	writeDotEnv,
 } from './dotenv.js';
 import { envFail } from './errors.js';
-import { countLegacyEnvVars, SECRET_REF_PATTERN } from './legacy.js';
+import {
+	assertNoLegacyEnvVars,
+	countLegacyEnvVars,
+	hasLegacyEnvVars,
+	LEGACY_ENV_VARS_NOTICE,
+	SECRET_REF_PATTERN,
+} from './legacy.js';
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const plural = (count: number) => `${count} ${count === 1 ? 'variable' : 'variables'}`;
@@ -176,6 +184,8 @@ export interface EnvMigrationPlan {
 	names: string[];
 	added: string[];
 	conflicts: string[];
+	/** Whether ignore rules cover `.env` already. */
+	gitignored: boolean;
 	/** The secrets that aren't stored and whose keys land in `.env` empty. */
 	writtenEmpty: string[];
 }
@@ -226,6 +236,7 @@ export async function planEnvMigration(
 		names,
 		added,
 		conflicts,
+		gitignored,
 		// Only keys that land in .env are written empty; a key already there keeps its value.
 		writtenEmpty: [
 			...new Set(missingSecrets.filter(({ key }) => newKeys.includes(key)).map(({ secretName }) => secretName)),
@@ -264,4 +275,81 @@ export async function applyEnvMigration(
 	if (names.length) {
 		info({ message: 'Next step: run apify env push to set these values on the platform.' });
 	}
+}
+
+/** A file that exists has to be writable; one that doesn't needs a directory that is. */
+const canWriteFile = (path: string) => {
+	try {
+		accessSync(existsSync(path) ? path : dirname(path), constants.W_OK);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+/**
+ * The question for a migration that can run as it is: every secret is stored, every name fits `.env`, and the files can
+ * be read and written. Undefined otherwise; `apify env migrate` then says what stops it.
+ */
+async function planOfferedEnvMigration(
+	actorDir: string,
+): Promise<{ plan: EnvMigrationPlan; message: string } | undefined> {
+	try {
+		const { path, config } = readActorJsonDocument(actorDir);
+		if (!hasLegacyEnvVars(config)) return undefined;
+
+		const source = readEnvMigrationSource(actorDir, config.environmentVariables as Record<string, unknown>, {
+			allowMissingSecrets: false,
+		});
+		const plan = await planEnvMigration(actorDir, source);
+
+		const written = [
+			path,
+			...(plan.content === undefined ? [] : [source.dotEnv.path]),
+			...(plan.gitignored ? [] : [join(actorDir, '.gitignore')]),
+		];
+		if (!written.every(canWriteFile)) return undefined;
+
+		const malformedLinesWarning = describeMalformedLines(source.dotEnv);
+		return {
+			plan,
+			message: [
+				LEGACY_ENV_VARS_NOTICE,
+				...(malformedLinesWarning ? [`${malformedLinesWarning} They stay in .env unchanged.`] : []),
+				plan.description,
+				'Move them to .env now?',
+			].join('\n'),
+		};
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * For `apify run` and `apify push`, which stop on a non-empty `environmentVariables` in actor.json: asks to run the
+ * migration of `apify env migrate` first. On a yes, it migrates and returns true, so the command carries on. Without an
+ * answer, on a no, and when the migration can't run as it is, it fails as `assertNoLegacyEnvVars` does and changes
+ * nothing. Returns false when there is nothing to migrate.
+ */
+export async function offerEnvMigration(
+	actorDir: string,
+	config: Record<string, unknown> | undefined,
+): Promise<boolean> {
+	if (!config || !hasLegacyEnvVars(config)) return false;
+
+	const offer = await planOfferedEnvMigration(actorDir);
+	// The plan is part of the question, so nothing is printed when there is nobody to ask.
+	const confirmed =
+		offer && (await useYesNoConfirm({ message: offer.message, default: false, defaultWhenNonInteractive: false }));
+
+	if (!confirmed) {
+		assertNoLegacyEnvVars(config);
+		return false;
+	}
+
+	// The result line stays off stdout, which holds the Actor's output or the --json result.
+	await applyEnvMigration(actorDir, offer.plan, { stdout: false });
+	// The config is the cached one, so it has to match the file.
+	delete config.environmentVariables;
+	return true;
 }
