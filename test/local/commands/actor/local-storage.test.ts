@@ -5,8 +5,14 @@ import { ActorPushDataCommand } from '../../../../src/commands/actor/push-data.j
 import { ActorSetValueCommand } from '../../../../src/commands/actor/set-value.js';
 import { outputRecordFromDefaultStore, setRecordInDefaultStore } from '../../../../src/lib/actor.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { readStdin } from '../../../../src/lib/commands/read-stdin.js';
 import { writeKvsRecord } from '../../../../src/lib/kvs-metadata.js';
 import { useTempPath } from '../../../__setup__/hooks/useTempPath.js';
+
+vitest.mock('../../../../src/lib/commands/read-stdin.js', async (importOriginal) => ({
+	...(await importOriginal()),
+	readStdin: vitest.fn(),
+}));
 
 const { beforeAllCalls, afterAllCalls, joinPath } = useTempPath('local-storage', {
 	create: true,
@@ -118,6 +124,14 @@ describe('local actor storage commands', () => {
 				args_key: 'A',
 				args_value: 'null',
 			});
+			expect(await getValue('A')).toBe('');
+			expect(readdirSync(kvs).filter((file) => file.startsWith('A'))).toEqual([]);
+		});
+
+		it('deletes a record when set-value gets no value and nothing on stdin', async () => {
+			const { kvs } = useStorage(fixture);
+			vitest.mocked(readStdin).mockResolvedValueOnce(undefined);
+			await testRunCommand(ActorSetValueCommand, { args_key: 'A' });
 			expect(await getValue('A')).toBe('');
 			expect(readdirSync(kvs).filter((file) => file.startsWith('A'))).toEqual([]);
 		});
