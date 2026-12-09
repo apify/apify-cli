@@ -1368,9 +1368,9 @@ USAGE
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
                          it to target an Actor without a local project.
-      --dir=<value>      Directory of the Actor and its .env
-                         file. Use it to pick an Actor folder in a monorepo.
-                         Defaults to the current directory.
+      --dir=<value>      Directory of the Actor. Use it to pick
+                         an Actor folder in a monorepo. Defaults to the current
+                         directory.
       --json             Format the command output as JSON.
       --plain            Create new variables as plain text
                          instead of secrets. Existing variables keep their type.
