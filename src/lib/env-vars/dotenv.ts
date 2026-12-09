@@ -104,7 +104,7 @@ export function describeMalformedLines({
 
 /**
  * A warning that names the variables of .env whose value differs from the one in `shellEnv`, sorted, or undefined
- * when there are none. It never prints a value. Env var names aren't case-sensitive on Windows (`platform` "win32").
+ * when there are none. It never includes a value. Env var names aren't case-sensitive on Windows (`platform` "win32").
  */
 export function describeShellOverrides(
 	{ path, vars }: Pick<DotEnvFile, 'path' | 'vars'>,
