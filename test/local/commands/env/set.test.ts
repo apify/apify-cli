@@ -164,7 +164,7 @@ describe('apify env set', () => {
 
 		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({
 			ok: true,
-			operation: 'env-set',
+			operation: 'env.set',
 			actor: { id: 'actor-1', name: 'tester/my-actor' },
 			version: '0.0',
 			name: 'NEW_SECRET',

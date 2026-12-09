@@ -144,7 +144,7 @@ describe('apify env pull', () => {
 		expect(stderr()).toContain('+ API_KEY (secret, empty)');
 		expect(JSON.parse(stdout())).toEqual({
 			ok: true,
-			operation: 'env-pull',
+			operation: 'env.pull',
 			actor: { id: 'actor-1', name: 'tester/my-actor' },
 			version: '0.0',
 			path: dotEnvPath(),
@@ -262,7 +262,7 @@ describe('apify env pull', () => {
 
 		expect(JSON.parse(stdout())).toEqual({
 			ok: true,
-			operation: 'env-pull',
+			operation: 'env.pull',
 			actor: { id: 'actor-1', name: 'tester/my-actor' },
 			version: '0.0',
 			path: dotEnvPath(),

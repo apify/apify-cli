@@ -80,7 +80,7 @@ export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 		}
 
 		if (this.flags.json) {
-			printJsonToStdout({ ok: true, operation: 'env-rm', ...targetJson(target), name });
+			printJsonToStdout({ ok: true, operation: 'env.rm', ...targetJson(target), name });
 		} else {
 			success({ message: `Deleted ${shownName} from ${describeTarget(target)}.`, stdout: true });
 		}
