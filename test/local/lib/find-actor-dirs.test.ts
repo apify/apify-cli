@@ -267,18 +267,35 @@ describe('findNearbyActorDirs', () => {
 		await writeActor('a/b/three');
 		await writeActor('a/b/c/four');
 
-		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual([
-			{ dir: 'a/b/three', name: 'three' },
-			{ dir: 'one', name: 'one' },
-		]);
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual({
+			actorDirs: [
+				{ dir: 'a/b/three', name: 'three' },
+				{ dir: 'one', name: 'one' },
+			],
+			more: false,
+		});
 	});
 
-	it('stops after limit Actors', async () => {
+	it('finds the nearest Actors first', async () => {
+		await writeActor('a/b/c');
+		await writeActor('z');
+
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 1 })).resolves.toEqual({
+			actorDirs: [{ dir: 'z', name: 'z' }],
+			more: true,
+		});
+	});
+
+	it('returns limit Actors and says when there are more', async () => {
 		for (const name of ['a', 'b', 'c', 'd']) {
 			await writeActor(`actors/${name}`);
 		}
 
-		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 2 })).resolves.toHaveLength(2);
+		const { actorDirs, more } = await findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 2 });
+
+		expect(actorDirs).toHaveLength(2);
+		expect(more).toBe(true);
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 4 })).resolves.toMatchObject({ more: false });
 	});
 
 	it('skips the same directories as findActorDirs and does not ask git', async () => {
@@ -286,9 +303,10 @@ describe('findNearbyActorDirs', () => {
 		await writeActor('node_modules/dep');
 		await write('.gitignore', 'actors/\n');
 
-		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual([
-			{ dir: 'actors/alpha', name: 'alpha' },
-		]);
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual({
+			actorDirs: [{ dir: 'actors/alpha', name: 'alpha' }],
+			more: false,
+		});
 		expect(gitState.commands).toEqual([]);
 	});
 });

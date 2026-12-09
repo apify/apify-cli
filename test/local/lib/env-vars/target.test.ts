@@ -229,6 +229,26 @@ describe('resolveEnvTarget', () => {
 			await expectFailure(resolveEnvTarget({ dir: root }), /Pass --dir with one of: [^,]*a\/b\/near$/, 5);
 		});
 
+		it('names the five nearest Actor folders and says when there are more', async () => {
+			writeActorJson(join(root, 'a', 'b', 'deep'), { name: 'deep' });
+			for (const name of ['one', 'two', 'three', 'four', 'five']) {
+				writeActorJson(join(root, name), { name });
+			}
+
+			const promise = resolveEnvTarget({ dir: root });
+
+			await expectFailure(promise, /Pass --dir with one of: ([^,]+, ){4}[^,]+, and more$/, 5);
+			await expect(promise).rejects.toThrow(/five, .*four, .*one, .*three, .*two, and more$/);
+		});
+
+		it('names five Actor folders without "and more" when there are only five', async () => {
+			for (const name of ['one', 'two', 'three', 'four', 'five']) {
+				writeActorJson(join(root, name), { name });
+			}
+
+			await expectFailure(resolveEnvTarget({ dir: root }), /Pass --dir with one of: ([^,]+, ){4}[^,]+two$/, 5);
+		});
+
 		it('names no Actor folder when the only one is more than three levels down', async () => {
 			writeActorJson(join(root, 'a', 'b', 'c', 'far'), { name: 'far' });
 
