@@ -2,6 +2,7 @@ import type { ApifyClient } from 'apify-client';
 
 import { ActorsInfoCommand } from '../../../src/commands/actors/info.js';
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
+import { CommandExitCodes } from '../../../src/lib/consts.js';
 import { useAuthSetup } from '../../__setup__/hooks/useAuthSetup.js';
 import { useConsoleSpy } from '../../__setup__/hooks/useConsoleSpy.js';
 
@@ -85,6 +86,57 @@ describe('apify actors info', () => {
 
 		expect(logMessages.error).toEqual([]);
 		expect(logMessages.log.join('\n')).toBe(defaultBuild.inputSchema);
+	});
+
+	it('prints only the input schema with --input --json', async () => {
+		mockGetLoggedClientOrThrow.mockResolvedValue(fakeClient({ taggedBuilds: {}, defaultBuildResult: defaultBuild }));
+
+		await testRunCommand(ActorsInfoCommand, {
+			args_actorId: 'someone-else/some-actor',
+			flags_input: true,
+			flags_json: true,
+		});
+
+		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ title: 'default build schema' });
+	});
+
+	it('prints only the README wrapped in JSON with --readme --json', async () => {
+		mockGetLoggedClientOrThrow.mockResolvedValue(fakeClient({ taggedBuilds: {}, defaultBuildResult: defaultBuild }));
+
+		await testRunCommand(ActorsInfoCommand, {
+			args_actorId: 'someone-else/some-actor',
+			flags_readme: true,
+			flags_json: true,
+		});
+
+		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ readme: defaultBuild.readme });
+	});
+
+	it.each([
+		{ flag: 'flags_readme', build: { inputSchema: defaultBuild.inputSchema }, message: /No README found/ },
+		{ flag: 'flags_input', build: { readme: defaultBuild.readme }, message: /No input schema found/ },
+	])('keeps stdout clean and fails with $flag --json when the build lacks it', async ({ flag, build, message }) => {
+		mockGetLoggedClientOrThrow.mockResolvedValue(fakeClient({ taggedBuilds: {}, defaultBuildResult: build }));
+
+		await testRunCommand(ActorsInfoCommand, {
+			args_actorId: 'someone-else/some-actor',
+			[flag]: true,
+			flags_json: true,
+		});
+
+		expect(logMessages.log).toEqual([]);
+		expect(logMessages.error.join('\n')).toMatch(message);
+		expect(process.exitCode).toBe(CommandExitCodes.NotFound);
+	});
+
+	it('keeps stdout clean and fails with --json when the Actor does not exist', async () => {
+		mockGetLoggedClientOrThrow.mockResolvedValue({ actor: () => ({ get: async () => undefined }) });
+
+		await testRunCommand(ActorsInfoCommand, { args_actorId: 'someone-else/missing', flags_json: true });
+
+		expect(logMessages.log).toEqual([]);
+		expect(logMessages.error.join('\n')).toMatch(/was not found/);
+		expect(process.exitCode).toBe(CommandExitCodes.NotFound);
 	});
 
 	it('prefers the default build README over the latest tag', async () => {

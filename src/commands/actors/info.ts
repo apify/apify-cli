@@ -1,3 +1,5 @@
+import process from 'node:process';
+
 import type { Actor, ActorChargeEvent, ActorTaggedBuild, ApifyApiError, ApifyClient, Build, User } from 'apify-client';
 import chalk from 'chalk';
 
@@ -6,6 +8,7 @@ import { Args } from '../../lib/command-framework/args.js';
 import { Flags } from '../../lib/command-framework/flags.js';
 import { resolveActorContext } from '../../lib/commands/resolve-actor-context.js';
 import { CompactMode, ResponsiveTable } from '../../lib/commands/responsive-table.js';
+import { CommandExitCodes } from '../../lib/consts.js';
 import { error, simpleLog } from '../../lib/outputs.js';
 import { DurationFormatter, getLoggedClientOrThrow, printJsonToStdout, TimestampFormatter } from '../../lib/utils.js';
 
@@ -109,8 +112,9 @@ export class ActorsInfoCommand extends ApifyCommand<typeof ActorsInfoCommand> {
 		if (!ctx.valid) {
 			error({
 				message: `${ctx.reason}.`,
-				stdout: true,
+				stdout: !json,
 			});
+			process.exitCode = CommandExitCodes.NotFound;
 
 			return;
 		}
@@ -131,11 +135,6 @@ export class ActorsInfoCommand extends ApifyCommand<typeof ActorsInfoCommand> {
 			taggedBuild.build = buildData;
 		}
 
-		if (json) {
-			printJsonToStdout(actorInfo);
-			return;
-		}
-
 		if (readme || input) {
 			const build = await getDefaultBuild(client, ctx.id, actorInfo.taggedBuilds?.latest?.build);
 
@@ -143,26 +142,34 @@ export class ActorsInfoCommand extends ApifyCommand<typeof ActorsInfoCommand> {
 				if (!build?.readme) {
 					error({
 						message: 'No README found for this Actor.',
-						stdout: true,
+						stdout: !json,
 					});
+					process.exitCode = CommandExitCodes.NotFound;
 
 					return;
 				}
 
-				simpleLog({ message: build.readme, stdout: true });
+				if (json) printJsonToStdout({ readme: build.readme });
+				else simpleLog({ message: build.readme, stdout: true });
 				return;
 			}
 
 			if (!build?.inputSchema) {
 				error({
 					message: 'No input schema found for this Actor.',
-					stdout: true,
+					stdout: !json,
 				});
+				process.exitCode = CommandExitCodes.NotFound;
 
 				return;
 			}
 
 			simpleLog({ message: build.inputSchema, stdout: true });
+			return;
+		}
+
+		if (json) {
+			printJsonToStdout(actorInfo);
 			return;
 		}
 
