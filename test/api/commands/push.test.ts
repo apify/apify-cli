@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import type { ActorCollectionCreateOptions } from 'apify-client';
 
@@ -48,10 +49,11 @@ const {
 	forceNewCwd,
 } = useTempPath(ACTOR_NAME, { create: true, remove: true, cwd: true, cwdParent: true });
 
-const { lastErrorMessage } = useConsoleSpy();
+const { lastErrorMessage, logMessages } = useConsoleSpy();
 
 const { CreateCommand } = await import('../../../src/commands/create.js');
 const { ActorsPushCommand } = await import('../../../src/commands/actors/push.js');
+const { InitCommand } = await import('../../../src/commands/init.js');
 
 describe('[api] apify push', () => {
 	const actorsForCleanup = new Set<string>();
@@ -217,6 +219,72 @@ describe('[api] apify push', () => {
 			expect(testActorVersion!.envVars).to.be.eql(testActorWithEnvVars.versions[0].envVars);
 			expect((testActorVersion as any).sourceFiles.sort(byName)).to.be.eql(sourceFiles.sort(byName));
 			expect(testActorVersion!.sourceType).to.be.eql(ACTOR_SOURCE_TYPES.SOURCE_FILES);
+		},
+		TEST_TIMEOUT,
+	);
+
+	it(
+		'should not rewrite current Actor envVars when environmentVariables is empty',
+		async () => {
+			const existingEnvVars = [{ name: 'MY_TEST', value: 'myValue' }];
+			const testActor = await testUserClient.actors().create({
+				...TEST_ACTOR,
+				versions: [{ ...TEST_ACTOR.versions![0], envVars: existingEnvVars }],
+				name: useUniqueId('cli-push-empty-env-vars'),
+			});
+			actorsForCleanup.add(testActor.id);
+			const testActorClient = testUserClient.actor(testActor.id);
+
+			const originalActorJson = readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8');
+			try {
+				const actorJson = JSON.parse(originalActorJson);
+				actorJson.environmentVariables = {};
+				writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
+
+				await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_force: true });
+
+				const testActorVersion = await testActorClient.version(actorJson.version).get();
+				// The Actor was created without source files, so this proves the push updated the version.
+				expect((testActorVersion as any).sourceFiles).not.toHaveLength(0);
+				expect(testActorVersion!.envVars).to.be.eql(existingEnvVars);
+			} finally {
+				writeFileSync(joinPath(LOCAL_CONFIG_PATH), originalActorJson, { flag: 'w' });
+			}
+		},
+		TEST_TIMEOUT,
+	);
+
+	it(
+		'should not rewrite current Actor envVars after apify init',
+		async () => {
+			const existingEnvVars = [{ name: 'MY_TEST', value: 'myValue' }];
+			const testActor = await testUserClient.actors().create({
+				...TEST_ACTOR,
+				versions: [{ ...TEST_ACTOR.versions![0], envVars: existingEnvVars }],
+				name: useUniqueId('cli-push-init-env-vars'),
+			});
+			actorsForCleanup.add(testActor.id);
+			const testActorClient = testUserClient.actor(testActor.id);
+
+			const originalActorJson = readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8');
+			try {
+				unlinkSync(joinPath(LOCAL_CONFIG_PATH));
+				await testRunCommand(InitCommand, { args_actorName: ACTOR_NAME, flags_yes: true });
+				resetCwdCaches();
+
+				const actorJson = JSON.parse(readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8'));
+				expect(actorJson).not.toHaveProperty('environmentVariables');
+
+				await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_force: true });
+
+				const testActorVersion = await testActorClient.version(actorJson.version).get();
+				// The Actor was created without source files, so this proves the push updated the version.
+				expect((testActorVersion as any).sourceFiles).not.toHaveLength(0);
+				expect(testActorVersion!.envVars).to.be.eql(existingEnvVars);
+			} finally {
+				writeFileSync(joinPath(LOCAL_CONFIG_PATH), originalActorJson, { flag: 'w' });
+				resetCwdCaches();
+			}
 		},
 		TEST_TIMEOUT,
 	);
@@ -630,6 +698,47 @@ describe('[api] apify push', () => {
 			await testRunCommand(ActorsPushCommand, { flags_noPrompt: true });
 
 			expect(lastErrorMessage()).to.include('A valid Actor could not be found in the current directory.');
+		},
+		TEST_TIMEOUT,
+	);
+
+	it(
+		'should push every Actor below a root without an Actor of its own with --all',
+		async () => {
+			const rootName = useUniqueId('cli-push-all');
+			const root = join(tmpPath, '..', rootName);
+			const actorNames = [useUniqueId('cli-push-first'), useUniqueId('cli-push-second')];
+
+			try {
+				// Two copies of the created Actor, each with its own name, below a root that is not an Actor.
+				for (const [index, dir] of ['actors/first', 'actors/second'].entries()) {
+					await cp(tmpPath, join(root, dir), { recursive: true });
+					const actorJson = JSON.parse(readFileSync(join(root, dir, LOCAL_CONFIG_PATH), 'utf8'));
+					actorJson.name = actorNames[index];
+					writeFileSync(join(root, dir, LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
+				}
+
+				forceNewCwd(rootName);
+				logMessages.log.length = 0;
+
+				await testRunCommand(ActorsPushCommand, { flags_all: true, flags_json: true, flags_force: true });
+
+				const userInfo = await getLocalUserInfo();
+				for (const name of actorNames) {
+					actorsForCleanup.add(`${userInfo.username}/${name}`);
+				}
+
+				const summary = JSON.parse(logMessages.log.at(-1)!);
+
+				expect(summary).toMatchObject({ ok: true, operation: 'push', exitCode: 0 });
+				expect(summary.results.map((entry: { dir: string }) => entry.dir)).toEqual(['actors/first', 'actors/second']);
+				expect(summary.results.map((entry: { build: { status: string } }) => entry.build.status)).toEqual([
+					'SUCCEEDED',
+					'SUCCEEDED',
+				]);
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
 		},
 		TEST_TIMEOUT,
 	);

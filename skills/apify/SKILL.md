@@ -24,9 +24,8 @@ See https://apify.com/auth.md for how to authenticate. Do not assume `APIFY_TOKE
 
 `APIFY_TOKEN` wins over a stored login, for every command. When it is set, `apify login` refuses to run unless `--token` passes the same token — unset `APIFY_TOKEN` first, or skip the login.
 
-- Persist a session explicitly: `apify login --token <token>` (plain `apify login` opens a browser confirmation, which agents cannot complete). Exits non-zero on a rejected token, so `apify login --token <t> && apify push` is safe to chain.
+- Persist a session explicitly: `apify login --token <token>` (plain `apify login` prints a URL and a one-time code, then waits until the user approves it in a browser; run it in the background and show the user both). Exits non-zero on a rejected token, so `apify login --token <t> && apify push` is safe to chain.
 - Verify auth: `apify info` (prints the username, user ID, and which source the token came from; non-zero exit / error if not authenticated).
-- Print the token in use: `apify auth token` (the `APIFY_TOKEN` one when set, otherwise the stored login's).
 
 ## Structured output
 
@@ -54,10 +53,10 @@ Pricing matters, but weigh it alongside popularity, rating, and how well-maintai
 
 ```sh
 apify create my-actor --template <template>     # or run `apify create` and pick interactively
-# template names: https://raw.githubusercontent.com/apify/actor-templates/master/templates/manifest.json
+# template IDs: apify templates ls --json
 cd my-actor
 apify run                                        # run locally; --input / --input-file - for input
-apify push                                       # build & deploy to the platform
+apify push                                       # build & deploy; a Git-sourced Actor deploys with git push
 ```
 
 **Run an Actor in the cloud and get results**
@@ -88,6 +87,68 @@ apify key-value-stores get-value <storeId> <key>
 apify key-value-stores set-value <storeId> <key> <value>
 apify key-value-stores keys <storeId> --json
 ```
+
+## Local Actor runtime
+
+`apify runtime` runs a self-contained local Apify platform as a container on Docker or Podman. Use it to develop and test Actors against a platform-compatible API without touching the user's cloud account. It is experimental and may change in any release.
+
+This section covers only how to *get* a runtime. **Before `apify runtime start`, read the runtime's own Agent Skill**: after `apify runtime install`, run `apify runtime skill` (add `--install` to keep it loaded in later sessions). It lives in the runtime image, so it always matches the runtime you actually have, and it covers what depends on your environment. Follow it rather than reconstructing it from memory.
+
+**Prerequisite: Docker or Podman.** One of them must be installed and running before any `apify runtime` command works; the CLI does not install either. It uses the first engine found on PATH (Docker before Podman); `APIFY_CONTAINER_ENGINE=podman` forces Podman.
+
+With Podman, the API socket must be served: check with `podman info --format '{{.Host.RemoteSocket.Exists}}'` (must print `true`). If it does not, run `systemctl --user enable --now podman.socket` (rootless) or `sudo systemctl enable --now podman.socket` (rootful); without systemd, `podman system service --time=0 &`. On macOS/Windows, `podman machine start` first. Rootful and rootless Podman both work.
+
+With Docker, check with `docker info` and act on what it tells you:
+
+- `docker info` succeeds - you are ready.
+- It fails with "Cannot connect to the Docker daemon" (or similar) - Docker is installed but not running. Do not reinstall it; start the daemon:
+  - Docker Desktop (macOS, Windows): start the Docker Desktop app and wait until it reports running.
+  - Linux with systemd: `sudo systemctl start docker`.
+  - Sandboxes and containers without systemd (common for agent environments): `dockerd` is usually present but nothing starts it. iptables and IP forwarding are often unavailable there, so start it without them, then poll until the daemon answers:
+
+    ```sh
+    if ! docker info >/dev/null 2>&1; then
+      nohup dockerd --iptables=false --ip6tables=false > dockerd.log 2>&1 &
+      until docker info >/dev/null 2>&1; do sleep 1; done
+    fi
+    ```
+
+    Keep the default bridge network - `apify runtime start` publishes ports 3333 and 3000 with `-p`, which needs it. If `docker info` never succeeds, read `dockerd.log` before trying anything else.
+- The `docker` command is missing - installation differs per OS and can need admin rights, so do not improvise it. Point the user at the official Docker docs and let them pick the right path:
+  - Docker Desktop (macOS, Windows, Linux desktop): https://docs.docker.com/get-started/get-docker/
+  - Docker Engine (Linux servers, headless): https://docs.docker.com/engine/install/
+
+`apify runtime install` runs the same engine checks and prints a platform-specific hint when something is missing. It installs `apify/actor-runtime:latest` unless another image is given (for example `apify runtime install apify/actor-runtime:master-5462005` for a pinned build); `apify runtime start` runs whichever image was installed last. Only name an image when the user asks for a specific one.
+
+**Working directory.** Keep the runtime data and the Actor projects you create in one dedicated directory - everything the session produced is then in one place and easy to clean up:
+
+```sh
+mkdir -p apify-runtime-work && cd apify-runtime-work
+```
+
+**Start it and point the CLI at it.** The runtime publishes two ports on `localhost`. Export these variables in the shell you drive the CLI from (they are the same values `apify runtime -h` and `apify runtime start` print):
+
+| Port | Service | Environment variable | Value |
+| ---- | ------- | -------------------- | ----- |
+| 3333 | API (Apify API compatible) | `APIFY_CLIENT_BASE_URL` | `http://localhost:3333` |
+| 3000 | Console (web UI) | `APIFY_CONSOLE_URL` | `http://localhost:3000` |
+
+```sh
+export APIFY_CLIENT_BASE_URL=http://localhost:3333
+export APIFY_CONSOLE_URL=http://localhost:3000
+export APIFY_DISABLE_KEYRING=1
+
+apify runtime install
+apify runtime skill                                      # read it BEFORE starting; it covers options your environment may need
+apify runtime start --detach --data-dir ./runtime-data   # omit --detach to run in the foreground (Ctrl+C stops it)
+apify login --token local-dev-token                      # the runtime accepts any token
+apify actors ls --json                                   # now talks to the local runtime
+apify runtime stop
+```
+
+`APIFY_DISABLE_KEYRING=1` makes `apify login` store the token in `~/.apify/auth.json` instead of the OS keyring. Set it for agent flows: sandboxes rarely have a keyring, and the runtime token is a throwaway placeholder anyway, so there is nothing worth protecting. Note that this login still replaces whatever credentials `~/.apify/auth.json` held - fine in a throwaway sandbox, but on a developer's machine ask first or have the user run `apify login` with their real token afterwards.
+
+Every `apify` command in that shell (`push`, `call`, `actors`, `datasets`, `api`, ...) then targets the runtime. Unset the variables (or start a new shell) to talk to the Apify cloud again. Do not set them globally for the user without asking - they silently redirect all API traffic.
 
 ## Scheduling and recurring runs
 

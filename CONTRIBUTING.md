@@ -2,6 +2,12 @@
 
 Thanks for your interest in contributing! This guide covers local setup, code style, tests, and the PR process. For a high-level tour of the repo aimed at AI coding assistants, see [CLAUDE.md](./CLAUDE.md).
 
+## Before you start
+
+Issues labeled [`good first issue`](https://github.com/apify/apify-cli/labels/good%20first%20issue) or [`help wanted`](https://github.com/apify/apify-cli/labels/help%20wanted) are open to anyone. You don't need our permission to pick one up — comment on it so two people don't solve the same problem, and we'll assign it to you.
+
+Check in on the issue first if it carries neither label. Most of those are on our roadmap, still in design, or part of a larger epic, so an unassigned issue isn't an open invitation. We'd rather answer a comment than close your PR.
+
 ## Prerequisites
 
 - **Node.js** 22 or higher
@@ -215,6 +221,10 @@ Use `testRunCommand` from the command framework to invoke CLI commands in tests 
 - Update `docs/` via `pnpm run update-docs` if you changed any command.
 
 Open PRs against `master`. Code owners are configured in [`.github/CODEOWNERS`](./.github/CODEOWNERS) and will be requested automatically.
+
+## GitHub Actions
+
+Workflows reference actions by version tag (`actions/checkout@v7.0.1`), never by commit SHA. [`.github/workflows/actions.lock`](./.github/workflows/actions.lock) pins every tag, including those called by composite actions, to its commit. After adding or changing a `uses:` line, run `gh actions-lock` ([extension](https://github.com/github/gh-actions-lock)) and commit the lockfile. Prefer composite actions from `apify/actions` over reusable workflows from `apify/workflows`, which the lockfile can't pin.
 
 ## Releases
 

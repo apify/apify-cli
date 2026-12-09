@@ -1,0 +1,10 @@
+{
+  "denyGlobs": [
+    "src/lib/credentials.ts",
+    "src/lib/auth-file.ts",
+    "src/lib/oauth/**",
+    "scripts/install/**",
+    "skills/**",
+    "patches/**"
+  ]
+}

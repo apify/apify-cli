@@ -19,7 +19,12 @@ module.exports = [
 				{
 					type: 'doc',
 					id: 'agent-skill',
-					label: 'Agent skill'
+					label: 'Agent Skill'
+				},
+				{
+					type: 'link',
+					label: 'Actor runtime',
+					href: 'https://docs.apify.com/actors/development/test-and-debug/actor-runtime',
 				},
 			],
 		},
@@ -43,6 +48,11 @@ module.exports = [
                     label: 'Integrating Scrapy',
                 },
             ],
+        },
+        {
+            type: 'doc',
+            id: 'telemetry',
+            label: 'Telemetry',
         },
         {
             type: 'doc',

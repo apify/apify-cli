@@ -22,7 +22,6 @@ export const EMPTY_LOCAL_CONFIG = {
 	name: null,
 	version: '0.0',
 	buildTag: 'latest',
-	environmentVariables: {},
 };
 
 export const CHECK_VERSION_EVERY_MILLIS = 24 * 60 * 60 * 1000; // Once a day
@@ -58,6 +57,8 @@ export const SECRETS_FILE_PATH = () => join(GLOBAL_CONFIGS_FOLDER(), 'secrets.js
 export const STATE_FILE_PATH = () => join(GLOBAL_CONFIGS_FOLDER(), 'state.json');
 
 export const TELEMETRY_FILE_PATH = () => join(GLOBAL_CONFIGS_FOLDER(), 'telemetry.json');
+
+export const ACTOR_RUNTIME_CONFIG_FILE_PATH = () => join(GLOBAL_CONFIGS_FOLDER(), 'actor-runtime', 'config.json');
 
 export const DEPRECATED_LOCAL_CONFIG_NAME = 'apify.json';
 
