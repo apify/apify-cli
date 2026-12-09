@@ -32,16 +32,22 @@ function readActorName(dir: string): string | undefined {
 	}
 }
 
-/**
- * Finds every directory below `root` with a `.actor/actor.json`, sorted by path. Skips the directory names
- * `getActorLocalFilePaths` always ignores (at any depth, not only at the root) and does not descend below a
- * found Actor. A directory that cannot be read is skipped; when that is the root, nothing is found.
- * An Actor in a directory .gitignore ignores is still found, marked `ignored`.
- */
-export async function findActorDirs(root: string): Promise<FoundActorDir[]> {
-	const found: Omit<FoundActorDir, 'ignored'>[] = [];
+/** How far `findNearbyActorDirs` looks. */
+export interface ActorDirSearchBounds {
+	/** How many directory levels below the root to look at. */
+	maxDepth: number;
+	/** How many Actors to find before stopping. */
+	limit: number;
+}
 
-	const walk = async (dir: string) => {
+const byDir = (a: { dir: string }, b: { dir: string }) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0);
+
+async function walkActorDirs(root: string, bounds?: ActorDirSearchBounds): Promise<Omit<FoundActorDir, 'ignored'>[]> {
+	const found: Omit<FoundActorDir, 'ignored'>[] = [];
+	const maxDepth = bounds?.maxDepth ?? Infinity;
+	const limit = bounds?.limit ?? Infinity;
+
+	const walk = async (dir: string, depth: number) => {
 		let entries;
 
 		try {
@@ -53,6 +59,10 @@ export async function findActorDirs(root: string): Promise<FoundActorDir[]> {
 		}
 
 		for (const entry of entries) {
+			if (found.length >= limit) {
+				return;
+			}
+
 			if (!entry.isDirectory() || SKIPPED_DIRECTORY_NAMES.has(entry.name)) {
 				continue;
 			}
@@ -61,13 +71,25 @@ export async function findActorDirs(root: string): Promise<FoundActorDir[]> {
 
 			if (existsSync(join(child, LOCAL_CONFIG_PATH))) {
 				found.push({ dir: toPosixRelative(root, child), name: readActorName(child) });
-			} else {
-				await walk(child);
+			} else if (depth < maxDepth) {
+				await walk(child, depth + 1);
 			}
 		}
 	};
 
-	await walk(root);
+	await walk(root, 1);
+
+	return found;
+}
+
+/**
+ * Finds every directory below `root` with a `.actor/actor.json`, sorted by path. Skips the directory names
+ * `getActorLocalFilePaths` always ignores (at any depth, not only at the root) and does not descend below a
+ * found Actor. A directory that cannot be read is skipped; when that is the root, nothing is found.
+ * An Actor in a directory .gitignore ignores is still found, marked `ignored`.
+ */
+export async function findActorDirs(root: string): Promise<FoundActorDir[]> {
+	const found = await walkActorDirs(root);
 
 	if (!found.length) {
 		return [];
@@ -78,7 +100,16 @@ export async function findActorDirs(root: string): Promise<FoundActorDir[]> {
 		found.map((actor) => `${actor.dir}/`),
 	);
 
-	return found
-		.map((actor) => ({ ...actor, ignored: isGitignored(`${actor.dir}/`) }))
-		.sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0));
+	return found.map((actor) => ({ ...actor, ignored: isGitignored(`${actor.dir}/`) })).sort(byDir);
+}
+
+/**
+ * Searches below `root` as `findActorDirs` does, but only `bounds.maxDepth` levels deep, stops after `bounds.limit`
+ * Actors, and doesn't check .gitignore, so it answers quickly even in a home folder. Sorted by path. For hints.
+ */
+export async function findNearbyActorDirs(
+	root: string,
+	bounds: ActorDirSearchBounds,
+): Promise<Omit<FoundActorDir, 'ignored'>[]> {
+	return (await walkActorDirs(root, bounds)).sort(byDir);
 }

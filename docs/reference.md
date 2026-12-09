@@ -1245,7 +1245,7 @@ FLAGS
 
 #### Actor environment variables
 
-Use these commands to manage the environment variables of an Actor version on Apify platform, and to keep them in sync with a local `.env` file.
+Use these commands to manage the environment variables of an Actor version on Apify platform.
 
 <!-- prettier-ignore-start -->
 <!-- actor-env-commands-start -->
@@ -1253,9 +1253,8 @@ Use these commands to manage the environment variables of an Actor version on Ap
 
 ```sh
 DESCRIPTION
-  Manage the environment variables of an Actor version on the Apify platform, 
-  and keep them in sync with a local .env file. Changes need a rebuild before 
-  runs see them.
+  Manage the environment variables of an Actor version on the Apify platform. 
+  Changes need a rebuild before runs see them.
 
 SUBCOMMANDS
   env ls    Lists the env vars of an Actor version on the Apify
@@ -1284,9 +1283,9 @@ USAGE
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
                          it to target an Actor without a local project.
-      --dir=<value>      Directory of the Actor and its .env
-                         file. Use it to pick an Actor folder in a monorepo.
-                         Defaults to the current directory.
+      --dir=<value>      Directory of the Actor. Use it to pick
+                         an Actor folder in a monorepo. Defaults to the current
+                         directory.
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
@@ -1312,9 +1311,9 @@ ARGUMENTS
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
                          it to target an Actor without a local project.
-      --dir=<value>      Directory of the Actor and its .env
-                         file. Use it to pick an Actor folder in a monorepo.
-                         Defaults to the current directory.
+      --dir=<value>      Directory of the Actor. Use it to pick
+                         an Actor folder in a monorepo. Defaults to the current
+                         directory.
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
@@ -1342,9 +1341,9 @@ ARGUMENTS
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
                          it to target an Actor without a local project.
-      --dir=<value>      Directory of the Actor and its .env
-                         file. Use it to pick an Actor folder in a monorepo.
-                         Defaults to the current directory.
+      --dir=<value>      Directory of the Actor. Use it to pick
+                         an Actor folder in a monorepo. Defaults to the current
+                         directory.
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
