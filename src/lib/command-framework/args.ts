@@ -16,6 +16,8 @@ export interface BaseArgOptions {
 	 * @default false
 	 */
 	catchAll?: boolean;
+	/** Leaves the argument out of help. */
+	hidden?: boolean;
 }
 
 export type StringArgOptions = BaseArgOptions;
@@ -29,6 +31,7 @@ export interface TaggedArgBuilder<Tag extends ArgTag, Required = boolean> {
 	description: string | undefined;
 	aliases: readonly string[] | undefined;
 	catchAll: boolean;
+	hidden: boolean;
 }
 
 function stringArg<const T extends StringArgOptions>(option: T): TaggedArgBuilder<'string', T['required']> {
@@ -40,6 +43,7 @@ function stringArg<const T extends StringArgOptions>(option: T): TaggedArgBuilde
 		description: option.description,
 		aliases: option.aliases,
 		catchAll: option.catchAll ?? false,
+		hidden: option.hidden ?? false,
 	};
 }
 
