@@ -1,7 +1,7 @@
 import { ApifyCommand } from '../lib/command-framework/apify-command.js';
 import { Args } from '../lib/command-framework/args.js';
 import { Flags } from '../lib/command-framework/flags.js';
-import { containsCredential } from '../lib/hooks/telemetry/credentialsInText.js';
+import { findCredential } from '../lib/hooks/telemetry/credentialsInText.js';
 import { detectAiAgent } from '../lib/hooks/telemetry/detectEnvironment.js';
 import { sendEvent } from '../lib/hooks/telemetry/trackEvent.js';
 import { useTelemetryState } from '../lib/hooks/telemetry/useTelemetryState.js';
@@ -21,9 +21,11 @@ function assertMaxLength(name: string, value: string | undefined, max: number) {
 }
 
 async function assertNoCredential(name: string, value: string | undefined) {
-	if (value !== undefined && (await containsCredential(value))) {
+	const credential = value === undefined ? undefined : await findCredential(value);
+
+	if (credential) {
 		throw new Error(
-			`${name} contains what looks like an API token, a password, or another secret. Nothing was sent. ` +
+			`${name} contains what looks like a secret: ${credential}. Nothing was sent. ` +
 				'Replace it with a placeholder such as <token>, then try again.',
 		);
 	}

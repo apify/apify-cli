@@ -184,6 +184,13 @@ describe('apify feedback', () => {
 			expect(lastErrorMessage()).not.toContain(unprefixedToken);
 		});
 
+		it('names what looked like a secret, without repeating it', async () => {
+			await testRunCommand(FeedbackCommand, { args_message: `proxy rejects password: ${unprefixedToken}` });
+
+			expect(lastErrorMessage()).toContain('the value after `password:`');
+			expect(lastErrorMessage()).not.toContain(unprefixedToken);
+		});
+
 		it('rejects the APIFY_TOKEN value even when nothing marks it as a token', async () => {
 			vi.stubEnv('APIFY_TOKEN', unprefixedToken);
 
@@ -215,6 +222,11 @@ describe('apify feedback', () => {
 			'export APIFY_TOKEN=YOUR_APIFY_TOKEN_HERE, then run apify push',
 			'the token misconfiguration message is confusing',
 			'apify_proxy_groups is ignored by apify run',
+			'apify push fails when actor.json has token: process.env.APIFY_TOKEN',
+			'Invalid token ApifyApiError401 shown after login',
+			'the secret environmentVariables are not uploaded',
+			'password: settings.proxyPassword is ignored',
+			'API_KEY=process.env.MY_SERVICE_KEY is not passed to the run',
 		])('still sends a report that only talks about tokens: %s', async (message) => {
 			await testRunCommand(FeedbackCommand, { args_message: message });
 
