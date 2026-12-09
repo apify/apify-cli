@@ -4,7 +4,7 @@
 
 `environmentVariables` in `.actor/actor.json`, `@secret` references, and the `apify secrets` commands were deprecated in 1.x. They're removed now:
 
-- `apify run` no longer reads `environmentVariables`. When `.actor/actor.json` has a non-empty `environmentVariables`, `apify run` and `apify push` stop with exit code 5 and this error: `"environmentVariables" in .actor/actor.json is no longer supported. Run apify env migrate to move the values to .env.` An empty `"environmentVariables": {}`, which older `apify init` versions wrote, is ignored.
+- `apify run` no longer reads `environmentVariables`. When `.actor/actor.json` has a non-empty `environmentVariables`, `apify run` and `apify push` stop with exit code 5 and this error: `"environmentVariables" in .actor/actor.json is no longer supported. Run apify env migrate to move the values to .env.` In a terminal, they first show what moves and ask `Move them to .env now?`. On a yes, they do what `apify env migrate` does and carry on. They don't ask in CI, with piped input, or when the migration can't run as it is, for example when a referenced secret isn't in the local secrets store. An empty `"environmentVariables": {}`, which older `apify init` versions wrote, is ignored.
 - `apify secrets add`, `apify secrets ls`, and `apify secrets rm` are removed. `@name` values aren't resolved anymore; in `.env` they're literal values.
 - `--allow-missing-secrets` is removed from `apify run` and `apify push`. Passing it fails as an unknown flag.
 

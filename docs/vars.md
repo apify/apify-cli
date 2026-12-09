@@ -200,10 +200,12 @@ apify env migrate
 apify env push
 ```
 
+`apify run` and `apify push` offer the first step, too. In a terminal, when `environmentVariables` isn't empty, they show what moves and ask `Move them to .env now?`. On a yes, they do what `apify env migrate` does and carry on. They don't ask in CI, with piped input, or when the migration can't run as it is, for example when a referenced secret isn't in the local secrets store.
+
 ## Removed features
 
 - **`apify push` doesn't upload env vars.** It used to send `environmentVariables` from `.actor/actor.json` and replace the whole list on the Actor version, which deleted the variables set only in Apify Console. Now it never changes the platform env vars, and the variables already there stay as they are.
-- **`environmentVariables` in `.actor/actor.json`** isn't supported anymore. When the object isn't empty, `apify run` and `apify push` stop with an error that points to `apify env migrate`. An empty `{}` is ignored. Use `.env` instead.
+- **`environmentVariables` in `.actor/actor.json`** isn't supported anymore. When the object isn't empty, `apify run` and `apify push` ask to move it to `.env` in a terminal, and stop with an error that points to `apify env migrate` otherwise. An empty `{}` is ignored. Use `.env` instead.
 - **`@secret` references, `apify secrets`, and `--allow-missing-secrets` on `apify run` and `apify push`** are removed. Use `.env` for local values, and `apify env set --secret` or `apify env push` for platform values.
 
 For the upgrade steps, see [MIGRATIONS.md](https://github.com/apify/apify-cli/blob/master/MIGRATIONS.md).
