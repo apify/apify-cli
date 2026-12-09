@@ -54,12 +54,23 @@ describe('keepLocalCopyCurrentForPush', () => {
 		expect(actorJsonMtimeMs(actorDir)).toBe(mtimeBefore);
 	});
 
-	it('swallows a missing .actor/actor.json', async () => {
+	it('skips a folder without .actor/actor.json, before any API call', async () => {
 		const get = vitest.fn().mockResolvedValue({ modifiedAt: new Date(Date.now() - HOUR_MS) });
 		rmSync(join(actorDir, '.actor'), { recursive: true });
+		writeFileSync(join(actorDir, 'apify.json'), JSON.stringify({ name: 'my-actor' }));
+
+		const afterWrite = await keepLocalCopyCurrentForPush(targetWith(get));
+
+		await expect(afterWrite()).resolves.toBeUndefined();
+		expect(get).not.toHaveBeenCalled();
+	});
+
+	it('swallows a .actor/actor.json removed during the write', async () => {
+		const get = vitest.fn().mockResolvedValue({ modifiedAt: new Date(Date.now() - HOUR_MS) });
 		writeFileSync(join(actorDir, 'main.js'), '');
 
 		const afterWrite = await keepLocalCopyCurrentForPush(targetWith(get));
+		rmSync(join(actorDir, '.actor'), { recursive: true });
 		get.mockResolvedValue({ modifiedAt: new Date(Date.now() + HOUR_MS) });
 
 		await expect(afterWrite()).resolves.toBeUndefined();

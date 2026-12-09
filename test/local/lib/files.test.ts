@@ -1,9 +1,9 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync, utimesSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { rimrafPromised } from '../../../src/lib/files.js';
+import { isLocalCopyOlder, rimrafPromised } from '../../../src/lib/files.js';
 
 describe('rimrafPromised()', () => {
 	let testRoot: string;
@@ -53,6 +53,49 @@ describe('rimrafPromised()', () => {
 
 		await expect(rimrafPromised([existing, missing])).resolves.toBeUndefined();
 		expect(existsSync(existing)).toBe(false);
+	});
+});
+
+describe('isLocalCopyOlder()', () => {
+	const HOUR_MS = 60 * 60 * 1000;
+	let testRoot: string;
+
+	beforeEach(async () => {
+		testRoot = await mkdtemp(join(tmpdir(), 'apify-cli-local-copy-older-'));
+		await writeFile(join(testRoot, 'main.js'), '');
+		await writeFile(join(testRoot, 'package.json'), '{}');
+	});
+
+	afterEach(async () => {
+		await rm(testRoot, { recursive: true, force: true });
+	});
+
+	const files = ['main.js', 'package.json'];
+
+	it('is false without a modifiedAt', () => {
+		expect(isLocalCopyOlder(undefined, files, testRoot)).toBe(false);
+	});
+
+	it('is false when a file is newer than the Actor', () => {
+		expect(isLocalCopyOlder(new Date(Date.now() - HOUR_MS), files, testRoot)).toBe(false);
+	});
+
+	it('is true when the Actor is newer than every file', () => {
+		expect(isLocalCopyOlder(new Date(Date.now() + HOUR_MS), files, testRoot)).toBe(true);
+	});
+
+	it('counts the ctime of a file whose mtime is old', () => {
+		for (const file of files) utimesSync(join(testRoot, file), new Date('2000-01-01'), new Date('2000-01-01'));
+
+		expect(isLocalCopyOlder(new Date(Date.now() - HOUR_MS), files, testRoot)).toBe(false);
+	});
+
+	it('is false when the Actor time equals the newest file time', () => {
+		const newestSeconds = Math.ceil((Date.now() + HOUR_MS) / 1000);
+		utimesSync(join(testRoot, 'main.js'), newestSeconds, newestSeconds);
+		expect(statSync(join(testRoot, 'main.js')).mtimeMs).toBe(newestSeconds * 1000);
+
+		expect(isLocalCopyOlder(new Date(newestSeconds * 1000), files, testRoot)).toBe(false);
 	});
 });
 
