@@ -38,6 +38,10 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 			command: `printf '%s' "$API_KEY" | apify env set API_KEY`,
 		},
 		{
+			description: 'Set a multi-line value, such as a private key, from a file. The prompt takes only one line.',
+			command: 'apify env set PRIVATE_KEY < key.pem',
+		},
+		{
 			description: 'Set a plain env var on an Actor without a local project.',
 			command: 'apify env set LOG_LEVEL --plain --actor username/my-actor',
 		},
@@ -56,7 +60,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override interactive = true;
 
 	static override interactiveNote =
-		'Prompts for the value in a terminal. Without one, reads the value from standard input.';
+		'Prompts for the value in a terminal. The prompt takes one line and cuts a pasted multi-line value at the first line, so redirect a multi-line value from a file: apify env set PRIVATE_KEY < key.pem. Without a terminal, reads the value from standard input.';
 
 	static override args = {
 		name: Args.string({

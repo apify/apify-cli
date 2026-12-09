@@ -47,7 +47,7 @@ describe('readEnvVarValue', () => {
 		await expect(readEnvVarValue({ name: 'API_KEY', masked: true, pipeCommand: PIPE_COMMAND })).resolves.toBe(
 			'typed-masked',
 		);
-		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of API_KEY:' });
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of API_KEY (one line):' });
 		expect(userInput).not.toHaveBeenCalled();
 		expect(readStdin).not.toHaveBeenCalled();
 	});
@@ -58,7 +58,7 @@ describe('readEnvVarValue', () => {
 		await expect(readEnvVarValue({ name: 'LOG_LEVEL', masked: false, pipeCommand: PIPE_COMMAND })).resolves.toBe(
 			'typed-plain',
 		);
-		expect(userInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL:' });
+		expect(userInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL (one line):' });
 		expect(maskedInput).not.toHaveBeenCalled();
 	});
 

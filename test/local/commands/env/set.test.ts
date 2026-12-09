@@ -342,7 +342,7 @@ describe('apify env set', () => {
 
 		const instance = await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', flags_dir: actorDir });
 
-		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of API_KEY:' });
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of API_KEY (one line):' });
 		expect(userInput).not.toHaveBeenCalled();
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: SECRET_VALUE, isSecret: true });
 		expectNoValue(instance);
@@ -353,7 +353,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
 
-		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR:' });
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR (one line):' });
 		expect(userInput).not.toHaveBeenCalled();
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true });
 	});
@@ -363,7 +363,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir, flags_secret: true });
 
-		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL:' });
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL (one line):' });
 		expect(userInput).not.toHaveBeenCalled();
 	});
 
@@ -372,7 +372,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, flags_plain: true });
 
-		expect(userInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR:' });
+		expect(userInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR (one line):' });
 		expect(maskedInput).not.toHaveBeenCalled();
 	});
 
@@ -381,7 +381,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir });
 
-		expect(userInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL:' });
+		expect(userInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL (one line):' });
 		expect(maskedInput).not.toHaveBeenCalled();
 	});
 

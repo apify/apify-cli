@@ -22,7 +22,7 @@ export async function readEnvVarValue({
 	const { isTTY } = await useStdin();
 
 	if (isTTY && !isCI) {
-		const message = `Value of ${name}:`;
+		const message = `Value of ${name} (one line):`;
 		return masked ? useMaskedInput({ message }) : useUserInput({ message });
 	}
 
