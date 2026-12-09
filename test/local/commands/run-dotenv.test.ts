@@ -25,6 +25,8 @@ const { logMessages } = useConsoleSpy();
 
 const { CreateCommand } = await import('../../../src/commands/create.js');
 const { RunCommand } = await import('../../../src/commands/run.js');
+// The command sets the exit code on this mocked copy of `node:process`, not on the global one.
+const { default: commandProcess } = await import('node:process');
 
 const RECORDED_VARS = [
 	'FROM_SHELL',
@@ -79,6 +81,7 @@ writeFileSync(String.raw\`${resultPath}\`, JSON.stringify(Object.fromEntries(nam
 	afterEach(() => {
 		vitest.unstubAllEnvs();
 		process.exitCode = undefined;
+		commandProcess.exitCode = undefined;
 	});
 
 	const setEnvironmentVariables = (environmentVariables: Record<string, string>) => {
@@ -226,7 +229,7 @@ writeFileSync(String.raw\`${resultPath}\`, JSON.stringify(Object.fromEntries(nam
 
 			await testRunCommand(RunCommand, { flags_purge: true });
 
-			// The exit code is checked in dotenv.test.ts: useTempPath mocks node:process, so this file can't see it.
+			expect(commandProcess.exitCode).toBe(5);
 			expect(logMessages.error.join('\n')).toContain(`Couldn't read ${joinPath('.env')} (EACCES).`);
 			expect(existsSync(resultPath)).toBe(false);
 			expect(existsSync(datasetItem)).toBe(true);
