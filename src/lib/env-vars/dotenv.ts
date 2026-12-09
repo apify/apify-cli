@@ -38,6 +38,8 @@ const trimSpaces = (text: string) => {
 /**
  * Parses .env content like `util.parseEnv` on Node.js 22.16 and later, on every Node.js version: on 22.1 to 22.15 and
  * 23, `util.parseEnv` turns a line without `=`, an indented comment, or `=` in a last-line value into wrong variables.
+ * The CLI has its own parser because `engines` (>=22) still allows those versions, and because `util.parseEnv` can't
+ * report malformed lines by number. Revisit it when `engines` no longer allows them.
  * Unlike `util.parseEnv`, a value of only spaces is empty instead of taking the next line, `export NAME=` sets `NAME`,
  * and an indented comment is always a comment. A line that isn't `NAME=value` with a valid env var name isn't in
  * `vars`: only its number is kept, so its content is never printed. Neither is a value with a NUL character, which a
@@ -117,6 +119,29 @@ export function failOnMalformedLines(
 	envFail(
 		`Can't ${action} ${path}: ${lines} malformed. Quote values that span several lines, and fix or remove the other lines.`,
 	);
+}
+
+/**
+ * A warning that names the variables of .env whose value differs from the one in `shellEnv`, sorted, or undefined
+ * when there are none. It never includes a value. Env var names aren't case-sensitive on Windows (`platform` "win32").
+ */
+export function describeShellOverrides(
+	{ path, vars }: Pick<DotEnvFile, 'path' | 'vars'>,
+	shellEnv: Record<string, string | undefined>,
+	platform: NodeJS.Platform,
+): string | undefined {
+	const normalize = platform === 'win32' ? (name: string) => name.toUpperCase() : (name: string) => name;
+	const shellValues = new Map(Object.entries(shellEnv).map(([name, value]) => [normalize(name), value]));
+	const names = Object.keys(vars)
+		.filter((name) => {
+			const shellValue = shellValues.get(normalize(name));
+			return shellValue !== undefined && shellValue !== vars[name];
+		})
+		.sort();
+	if (!names.length) return undefined;
+
+	const variables = names.length === 1 ? 'variable' : 'variables';
+	return `${path} overrides ${names.length} shell ${variables}: ${names.join(', ')}.`;
 }
 
 export function getDotEnvPath(actorDir: string): string {
