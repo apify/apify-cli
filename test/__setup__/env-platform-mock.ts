@@ -26,6 +26,8 @@ export interface FakeActor {
 	username: string;
 	name: string;
 	versions: { versionNumber: string; envVars: FakeEnvVar[] }[];
+	/** Returned by `get`; every successful write moves it, as on the platform. */
+	modifiedAt?: Date;
 }
 
 type WriteMethod = 'create' | 'update' | 'delete';
@@ -45,6 +47,8 @@ export function createEnvPlatformMock() {
 		actors: [] as FakeActor[],
 		/** Makes the fake API return secret values too, so a test can check that the CLI drops them. */
 		leakSecretValues: false,
+		/** The `modifiedAt` a write gives the Actor; the current time when unset. */
+		modifiedAtOnWrite: undefined as Date | undefined,
 	};
 
 	/** The API returns secrets without their value. */
@@ -54,7 +58,7 @@ export function createEnvPlatformMock() {
 	};
 
 	const writes: EnvPlatformWrite[] = [];
-	const pendingFailures: { method: WriteMethod; name: string; error: Error }[] = [];
+	const pendingFailures: { method: WriteMethod; name: string; error: Error; landed: boolean }[] = [];
 
 	const findActor = (idOrName: string) => {
 		const [username, name] = idOrName.replace('~', '/').split('/');
@@ -66,11 +70,13 @@ export function createEnvPlatformMock() {
 	const recordWrite = (method: WriteMethod, actor: FakeActor, version: string, name: string) => {
 		const failureIndex = pendingFailures.findIndex((failure) => failure.method === method && failure.name === name);
 		if (failureIndex !== -1) {
-			const [{ error }] = pendingFailures.splice(failureIndex, 1);
+			const [{ error, landed }] = pendingFailures.splice(failureIndex, 1);
+			if (landed) actor.modifiedAt = state.modifiedAtOnWrite ?? new Date();
 			throw error;
 		}
 
 		writes.push({ method, actorId: actor.id, version, name });
+		actor.modifiedAt = state.modifiedAtOnWrite ?? new Date();
 	};
 
 	const client = {
@@ -90,6 +96,7 @@ export function createEnvPlatformMock() {
 						id: actor.id,
 						username: actor.username,
 						name: actor.name,
+						modifiedAt: actor.modifiedAt,
 						versions: actor.versions.map(({ versionNumber }) => ({ versionNumber })),
 					};
 				},
@@ -146,9 +153,12 @@ export function createEnvPlatformMock() {
 		state,
 		/** Every successful write, in call order. */
 		writes,
-		/** Makes the next write of `name` with `method` throw `error`. */
-		failNext(method: WriteMethod, name: string, error: Error) {
-			pendingFailures.push({ method, name, error });
+		/**
+		 * Makes the next write of `name` with `method` throw `error`. With `landed`, the platform still moved the
+		 * `modifiedAt` of the Actor, as when a request times out after the platform got it.
+		 */
+		failNext(method: WriteMethod, name: string, error: Error, { landed = false } = {}) {
+			pendingFailures.push({ method, name, error, landed });
 		},
 		/** ApifyClient-shaped; cast it where a real client is expected. */
 		client: client as unknown,
@@ -156,6 +166,7 @@ export function createEnvPlatformMock() {
 			state.user = { id: 'user-id', username: 'tester' };
 			state.actors = [];
 			state.leakSecretValues = false;
+			state.modifiedAtOnWrite = undefined;
 			writes.length = 0;
 			pendingFailures.length = 0;
 		},
