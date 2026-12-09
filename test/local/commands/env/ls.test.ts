@@ -5,6 +5,7 @@ import process from 'node:process';
 
 import { EnvLsCommand } from '../../../../src/commands/env/ls.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { listPlatformEnvVars } from '../../../../src/lib/env-vars/platform.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
 
@@ -15,6 +16,12 @@ vitest.mock('../../../../src/lib/utils.js', async (importOriginal) => {
 		getLoggedClientOrThrow: vitest.fn(async () => envPlatform.client),
 		getCurrentUserInfo: vitest.fn(async () => envPlatform.state.user),
 	};
+});
+
+// Wraps the real listing, so a test can hand the command a secret value the listing would have dropped.
+vitest.mock('../../../../src/lib/env-vars/platform.js', async (importOriginal) => {
+	const original = await importOriginal<typeof import('../../../../src/lib/env-vars/platform.js')>();
+	return { ...original, listPlatformEnvVars: vitest.fn(original.listPlatformEnvVars) };
 });
 
 const { envPlatform } = await import('../../../__setup__/env-platform-mock.js');
@@ -108,6 +115,28 @@ describe('apify env ls', () => {
 
 		expect(logMessages.log.join('\n')).toContain('API_KEY');
 		expectNoSecretValue(instance);
+	});
+
+	describe('with a secret value that gets past the listing', () => {
+		beforeEach(() => {
+			vitest
+				.mocked(listPlatformEnvVars)
+				.mockResolvedValueOnce([{ name: 'API_KEY', isSecret: true, value: SECRET_VALUE }]);
+		});
+
+		it('shows the secret as hidden in the table', async () => {
+			const instance = await testRunCommand(EnvLsCommand, { flags_dir: actorDir });
+
+			expect(logMessages.log.join('\n')).toMatch(/API_KEY.*secret.*hidden/);
+			expectNoSecretValue(instance);
+		});
+
+		it('leaves the value out of --json', async () => {
+			const instance = await testRunCommand(EnvLsCommand, { flags_dir: actorDir, flags_json: true });
+
+			expect(JSON.parse(logMessages.log.join('\n')).envVars).toEqual([{ name: 'API_KEY', isSecret: true }]);
+			expectNoSecretValue(instance);
+		});
 	});
 
 	describe('with control characters in a name and a value', () => {
