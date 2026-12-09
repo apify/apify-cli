@@ -87,7 +87,7 @@ describe('apify env ls', () => {
 
 		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({
 			ok: true,
-			operation: 'env-ls',
+			operation: 'env.ls',
 			actor: { id: 'actor-1', name: 'tester/my-actor' },
 			version: '0.0',
 			envVars: [

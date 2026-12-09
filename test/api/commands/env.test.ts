@@ -88,7 +88,7 @@ describe('[api] apify env ls', () => {
 			await testRunCommand(EnvLsCommand, { flags_actor: actorId(), flags_json: true });
 
 			const output = JSON.parse(logMessages.log.join('\n'));
-			expect(output).toMatchObject({ ok: true, operation: 'env-ls', actor: { id: actorId() }, version: '0.0' });
+			expect(output).toMatchObject({ ok: true, operation: 'env.ls', actor: { id: actorId() }, version: '0.0' });
 			expect(output.envVars).toEqual(
 				expect.arrayContaining([
 					{ name: 'PLAIN_VAR', isSecret: false, value: 'plain-value' },
