@@ -129,6 +129,7 @@ describe('resolveEnvTarget', () => {
 		expect(target.actorLabel).toBe('someone/shared-actor');
 		expect(target.versionSource).toBe('default');
 		expect(target.actorConfig).toBeUndefined();
+		expect(getCurrentUserInfo).not.toHaveBeenCalled();
 	});
 
 	it('finds an Actor by username/name with --actor', async () => {
@@ -220,6 +221,20 @@ describe('resolveEnvTarget', () => {
 			await expect(promise).rejects.toThrow(/actors\/a, .*actors\/b$/);
 		});
 
+		it('looks for Actor folders only three levels down', async () => {
+			writeActorJson(join(root, 'a', 'b', 'near'), { name: 'near' });
+			writeActorJson(join(root, 'a', 'b', 'c', 'far'), { name: 'far' });
+
+			// No comma: a/b/near is the only folder named.
+			await expectFailure(resolveEnvTarget({ dir: root }), /Pass --dir with one of: [^,]*a\/b\/near$/, 5);
+		});
+
+		it('names no Actor folder when the only one is more than three levels down', async () => {
+			writeActorJson(join(root, 'a', 'b', 'c', 'far'), { name: 'far' });
+
+			await expectFailure(resolveEnvTarget({ dir: root }), `No Actor found in ${root}.`, 5);
+		});
+
 		it('fails when actor.json cannot be parsed', async () => {
 			mkdirSync(join(root, '.actor'));
 			writeFileSync(join(root, '.actor', 'actor.json'), '{ not json');
@@ -253,6 +268,7 @@ describe('resolveEnvTarget', () => {
 				`Actor "nobody/nothing" doesn't exist, or your account can't access it.`,
 				250,
 			);
+			expect(getCurrentUserInfo).not.toHaveBeenCalled();
 		});
 
 		it('fails when the version does not exist and lists the versions', async () => {
