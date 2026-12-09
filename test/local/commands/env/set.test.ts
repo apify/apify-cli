@@ -97,7 +97,8 @@ const expectNoValue = (instance: unknown) => {
 };
 
 // The temp dir differs per OS: on Windows it has "\\" and "~", which the suggested command quotes.
-const shellQuoted = (word: string) => (/^[\w%+,./:=@-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`);
+const shellQuoted = (word: string) =>
+	/^[\w%+,./:@][\w%+,./:=@-]*$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 
 const rebuildReminder =
 	'Rebuild the Actor before runs see the change: apify builds create tester/my-actor --version 0.0';
@@ -372,6 +373,17 @@ describe('apify env set', () => {
 		expect(process.exitCode).toBe(5);
 		expect(logMessages.error.join('\n')).toContain(
 			`pipe it: printf '%s' "$VALUE" | apify env set 'MY '\\''VAR' --dir '${spacedDir.replaceAll("'", `'\\''`)}'`,
+		);
+	});
+
+	it('puts a name that starts with "-" after "--" in the suggested command', async () => {
+		stdin.data = undefined;
+
+		await testRunCommand(EnvSetCommand, { args_name: '-X', flags_actor: 'tester/my-actor', flags_plain: true });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			`pipe it: printf '%s' "$VALUE" | apify env set --plain --actor tester/my-actor -- '-X'`,
 		);
 	});
 

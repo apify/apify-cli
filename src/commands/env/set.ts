@@ -19,8 +19,9 @@ import { printJsonToStdout } from '../../lib/utils.js';
 
 const typeName = (isSecret: boolean) => (isSecret ? 'secret' : 'plain');
 
-/** Quotes a word for a POSIX shell unless it's safe as it is. */
-const shellQuote = (word: string) => (/^[\w%+,./:=@-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`);
+/** Quotes a word for a POSIX shell unless it's safe as it is. A leading "=" or "-" isn't safe. */
+const shellQuote = (word: string) =>
+	/^[\w%+,./:@][\w%+,./:=@-]*$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 
 export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override name = 'set' as const;
@@ -167,7 +168,12 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	/** This invocation without the value, with the name and flag values quoted for the shell. */
 	private pipeCommand(): string {
 		const { plain, secret, dir, actor, version, profile } = this.flags;
-		const words = ['apify', 'env', 'set', shellQuote(this.args.name)];
+		const { name } = this.args;
+		// A name that starts with "-" would be read as a flag, so it goes last, after "--".
+		const nameLooksLikeFlag = name.startsWith('-');
+		const words = ['apify', 'env', 'set'];
+
+		if (!nameLooksLikeFlag) words.push(shellQuote(name));
 
 		if (plain) words.push('--plain');
 		if (secret) words.push('--secret');
@@ -175,6 +181,8 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		for (const [flag, value] of Object.entries({ dir, actor, version, profile })) {
 			if (value) words.push(`--${flag}`, shellQuote(value));
 		}
+
+		if (nameLooksLikeFlag) words.push('--', shellQuote(name));
 
 		return escapeName(words.join(' '));
 	}
