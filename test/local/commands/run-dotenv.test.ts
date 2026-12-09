@@ -170,6 +170,7 @@ writeFileSync(String.raw\`${resultPath}\`, JSON.stringify(Object.fromEntries(nam
 		vitest.stubEnv('APP_MODE', 'prod-from-shell');
 		vitest.stubEnv('EMPTIED', 'emptied-from-shell');
 		vitest.stubEnv('SAME_VALUE', 'same-in-both');
+		for (const name of ['ONLY_IN_DOTENV', 'FROM_DOTENV']) vitest.stubEnv(name, undefined);
 		writeFileSync(
 			joinPath('.env'),
 			'LOG_LEVEL=debug-from-file\nSAME_VALUE=same-in-both\nAPP_MODE=dev-from-file\nEMPTIED=\nONLY_IN_DOTENV=only-from-file\nFROM_DOTENV=dotenv\n',
@@ -185,6 +186,7 @@ writeFileSync(String.raw\`${resultPath}\`, JSON.stringify(Object.fromEntries(nam
 	});
 
 	it("doesn't warn about .env vars that only replace environmentVariables or a CLI-set var", async () => {
+		for (const name of ['FROM_ACTOR_JSON', 'CRAWLEE_PURGE_ON_START']) vitest.stubEnv(name, undefined);
 		setEnvironmentVariables({ FROM_ACTOR_JSON: 'actor-json' });
 		writeFileSync(joinPath('.env'), 'FROM_ACTOR_JSON=dotenv\nCRAWLEE_PURGE_ON_START=dotenv\n');
 
