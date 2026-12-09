@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 
@@ -94,4 +94,20 @@ export const sumFilesSizeInBytes = async (pathToFiles: string[], cwd: string) =>
 	const filesSizeBytes = filesStats.map((stats) => stats.size).reduce((sum, fileSize) => sum + fileSize, 0);
 
 	return filesSizeBytes;
+};
+
+/**
+ * Whether the Actor on the platform has changes newer than the local files, so `apify push` asks for --force. A file
+ * counts with its later time of mtime and ctime: an mtime can be a bogus value, such as 2000-01-01 midnight.
+ */
+export const isLocalCopyOlder = (actorModifiedAt: Date | undefined, filePaths: string[], cwd: string) => {
+	const actorModifiedMs = actorModifiedAt?.valueOf();
+	if (!actorModifiedMs) return false;
+
+	const newestFileMs = filePaths.reduce((newestMs, filePath) => {
+		const { mtimeMs, ctimeMs } = statSync(join(cwd, filePath));
+		return Math.max(newestMs, mtimeMs, ctimeMs);
+	}, 0);
+
+	return newestFileMs < actorModifiedMs;
 };
