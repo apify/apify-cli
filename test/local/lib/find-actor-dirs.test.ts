@@ -3,7 +3,7 @@ import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 
-import { findActorDirs, toPosixRelative } from '../../../src/lib/find-actor-dirs.js';
+import { findActorDirs, findNearbyActorDirs, toPosixRelative } from '../../../src/lib/find-actor-dirs.js';
 import { getActorLocalFilePaths, getGitignoreMatcher } from '../../../src/lib/utils.js';
 import { useIsolatedGit } from '../../__setup__/hooks/useIsolatedGit.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
@@ -137,6 +137,25 @@ describe('findActorDirs', () => {
 		await expect(findActorDirs(join(tmpPath, 'missing'))).resolves.toEqual([]);
 	});
 
+	it('finds Actors at any depth and in any number, as apify push needs', async () => {
+		await writeActor('a/b/c/d/e/deep');
+		for (const name of ['one', 'two', 'three', 'four', 'five', 'six']) {
+			await writeActor(`actors/${name}`);
+		}
+
+		const dirs = (await findActorDirs(tmpPath)).map((actor) => actor.dir);
+
+		expect(dirs).toEqual([
+			'a/b/c/d/e/deep',
+			'actors/five',
+			'actors/four',
+			'actors/one',
+			'actors/six',
+			'actors/three',
+			'actors/two',
+		]);
+	});
+
 	it('uses / as the separator, also on Windows', async () => {
 		await writeActor('group/sub/actor');
 
@@ -239,6 +258,38 @@ describe('findActorDirs', () => {
 				{ dir: 'old/beta', name: 'beta', ignored: true },
 			]);
 		});
+	});
+});
+
+describe('findNearbyActorDirs', () => {
+	it('looks only maxDepth levels below the root', async () => {
+		await writeActor('one');
+		await writeActor('a/b/three');
+		await writeActor('a/b/c/four');
+
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual([
+			{ dir: 'a/b/three', name: 'three' },
+			{ dir: 'one', name: 'one' },
+		]);
+	});
+
+	it('stops after limit Actors', async () => {
+		for (const name of ['a', 'b', 'c', 'd']) {
+			await writeActor(`actors/${name}`);
+		}
+
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 2 })).resolves.toHaveLength(2);
+	});
+
+	it('skips the same directories as findActorDirs and does not ask git', async () => {
+		await writeActor('actors/alpha');
+		await writeActor('node_modules/dep');
+		await write('.gitignore', 'actors/\n');
+
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual([
+			{ dir: 'actors/alpha', name: 'alpha' },
+		]);
+		expect(gitState.commands).toEqual([]);
 	});
 });
 

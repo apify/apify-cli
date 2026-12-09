@@ -5,12 +5,15 @@ import process from 'node:process';
 import type { Actor, ActorVersionClient, ApifyClient } from 'apify-client';
 
 import { CommandExitCodes } from '../consts.js';
-import { findActorDirs, toPosixRelative } from '../find-actor-dirs.js';
+import { findNearbyActorDirs, toPosixRelative } from '../find-actor-dirs.js';
 import { useActorConfig } from '../hooks/useActorConfig.js';
 import { getCurrentUserInfo, getLoggedClientOrThrow } from '../utils.js';
 import { envFail } from './errors.js';
 
 const DEFAULT_VERSION_NUMBER = '0.0';
+
+/** How far the hint in the "no Actor" error looks, so it answers quickly even in a home folder. */
+const ACTOR_HINT_SEARCH = { maxDepth: 3, limit: 5 };
 
 export interface EnvTargetFlags {
 	dir?: string;
@@ -53,7 +56,7 @@ async function readLocalActorConfig(actorDir: string): Promise<Record<string, un
 	const { exists, config } = result.unwrap();
 
 	if (!exists) {
-		const actorDirs = await findActorDirs(actorDir);
+		const actorDirs = await findNearbyActorDirs(actorDir, ACTOR_HINT_SEARCH);
 		if (actorDirs.length) {
 			const dirs = actorDirs.map(({ dir }) => toPosixRelative(process.cwd(), resolve(actorDir, dir))).join(', ');
 			envFail(`This directory has no Actor of its own. Pass --dir with one of: ${dirs}`);

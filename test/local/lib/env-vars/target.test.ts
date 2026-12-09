@@ -220,6 +220,20 @@ describe('resolveEnvTarget', () => {
 			await expect(promise).rejects.toThrow(/actors\/a, .*actors\/b$/);
 		});
 
+		it('looks for Actor folders only three levels down', async () => {
+			writeActorJson(join(root, 'a', 'b', 'near'), { name: 'near' });
+			writeActorJson(join(root, 'a', 'b', 'c', 'far'), { name: 'far' });
+
+			// No comma: a/b/near is the only folder named.
+			await expectFailure(resolveEnvTarget({ dir: root }), /Pass --dir with one of: [^,]*a\/b\/near$/, 5);
+		});
+
+		it('names no Actor folder when the only one is more than three levels down', async () => {
+			writeActorJson(join(root, 'a', 'b', 'c', 'far'), { name: 'far' });
+
+			await expectFailure(resolveEnvTarget({ dir: root }), `No Actor found in ${root}.`, 5);
+		});
+
 		it('fails when actor.json cannot be parsed', async () => {
 			mkdirSync(join(root, '.actor'));
 			writeFileSync(join(root, '.actor', 'actor.json'), '{ not json');
