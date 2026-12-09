@@ -68,11 +68,9 @@ export class ActorSetValueCommand extends ApifyCommand<typeof ActorSetValueComma
 		) {
 			await deleteRecordFromDefaultStore(key);
 		} else {
-			await setRecordInDefaultStore(
-				key,
-				typeof recordValue === 'string' ? recordValue : ((await readStdin()) ?? Buffer.alloc(0)),
-				contentType,
-			);
+			const data = typeof recordValue === 'string' ? recordValue : await readStdin();
+			if (data === undefined) await deleteRecordFromDefaultStore(key);
+			else await setRecordInDefaultStore(key, data, contentType);
 		}
 	}
 }
