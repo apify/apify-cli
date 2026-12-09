@@ -92,6 +92,12 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		const { name, value: valueArgument } = this.args;
 		const { secret, plain } = this.flags;
 
+		if (valueArgument === '-') {
+			envFail(
+				`apify env set reads standard input by itself, so nothing was set. Drop the "-": printf '%s' "$VALUE" | ${this.pipeCommand()}`,
+			);
+		}
+
 		// Never echoed: it's probably the value.
 		if (valueArgument !== undefined) {
 			envFail(

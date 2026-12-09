@@ -125,6 +125,18 @@ describe('apify env set', () => {
 		expectNoValue(instance);
 	});
 
+	it('tells the user to drop a "-" argument, without suggesting a leak', async () => {
+		await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', args_value: '-', flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(5);
+		const errors = logMessages.error.join('\n');
+		expect(errors).toContain('apify env set reads standard input by itself, so nothing was set. Drop the "-"');
+		expect(errors).toContain(`printf '%s' "$VALUE" | apify env set API_KEY --dir `);
+		expect(errors).not.toContain('rotate');
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+	});
+
 	it('keeps the value argument out of help, and documents the one-line prompt', () => {
 		registerCommandForHelpGeneration('apify', EnvSetCommand);
 		const help = stripAnsi(renderHelpForCommand(EnvSetCommand));
