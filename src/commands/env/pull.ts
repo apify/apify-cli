@@ -166,7 +166,7 @@ export class EnvPullCommand extends ApifyCommand<typeof EnvPullCommand> {
 		if (json) {
 			printJsonToStdout({
 				ok: true,
-				operation: 'env-pull',
+				operation: 'env.pull',
 				...targetJson(target),
 				path: dotEnv.path,
 				created: !dotEnv.exists && content !== undefined,
