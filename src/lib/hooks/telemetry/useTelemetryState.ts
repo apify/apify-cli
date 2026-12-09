@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 
 import { cryptoRandomObjectId } from '@apify/utilities';
 
-import { atomicWriteJson } from '../../auth-file.js';
 import { TELEMETRY_FILE_PATH } from '../../consts.js';
+import { atomicWriteJson } from '../../files.js';
 import { info } from '../../outputs.js';
 import type { AuthJSON } from '../../types.js';
 import { getLocalUserInfo } from '../../utils.js';
@@ -100,7 +100,6 @@ export function updateTelemetryState(state: LatestTelemetryState, updater?: Stat
 	const stateClone = { ...state };
 	updater?.(stateClone);
 
-	// Every command writes this file when it starts and ends, so commands run in parallel write it at the same time.
 	atomicWriteJson(TELEMETRY_FILE_PATH(), stateClone);
 }
 
