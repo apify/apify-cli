@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
@@ -297,6 +297,24 @@ writeFileSync(String.raw\`${resultPath}\`, JSON.stringify(Object.fromEntries(nam
 				expect(existsSync(joinPath('.env'))).toBe(false);
 			},
 		);
+
+		it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([
+			["stops as before without a question when .gitignore can't be written", () => joinPath('.gitignore'), 0o400],
+			["stops as before without a question when .env can't be created", () => joinPath(), 0o555],
+		])('%s', async (_label, path, mode) => {
+			const actorJson = setEnvironmentVariables({ PLAIN: PLAIN_VALUE });
+			const { mode: originalMode } = statSync(path());
+			chmodSync(path(), mode);
+
+			try {
+				await testRunCommand(RunCommand, {});
+			} finally {
+				chmodSync(path(), originalMode);
+			}
+
+			expectNoQuestion(actorJson);
+			expect(existsSync(joinPath('.env'))).toBe(false);
+		});
 	});
 
 	it('keeps a key that .env already has and never prints a value', async () => {

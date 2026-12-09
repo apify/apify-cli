@@ -351,6 +351,19 @@ describe('apify push with environmentVariables in actor.json', () => {
 		});
 
 		it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+			"stops as before without a question when .env can't be read",
+			async () => {
+				writeFileSync(joinPath('.env'), `LOCAL=${LOCAL_VALUE}\n`);
+				chmodSync(joinPath('.env'), 0o000);
+				const actorJson = writeActorJson({ PLAIN: PLAIN_VALUE });
+
+				await run({ flags_force: true });
+
+				expectNoQuestion(actorJson);
+			},
+		);
+
+		it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 			"stops as before without a question when .env can't be written",
 			async () => {
 				writeFileSync(joinPath('.env'), `LOCAL=${LOCAL_VALUE}\n`);
@@ -402,6 +415,19 @@ describe('apify push with environmentVariables in actor.json', () => {
 		expect(stderr()).toContain('Moved 1 variable to .env.');
 		expect(Object.keys(pushedFiles()).sort()).toEqual(['.actor/actor.json', '.gitignore', 'src/main.js']);
 		expectNoValues(instance);
+	});
+
+	it('ignores a value that is not an object and asks nothing', async () => {
+		const actorJson = writeActorJson(['A']);
+
+		await run({ flags_force: true });
+
+		expect(commandProcess.exitCode).toBeFalsy();
+		expect(yesNoConfirm).not.toHaveBeenCalled();
+		expect(versionUpdate).toHaveBeenCalledTimes(1);
+		expect(versionUpdate.mock.calls[0][0]).not.toHaveProperty('envVars');
+		expect(readActorJson()).toBe(actorJson);
+		expect(stderr()).not.toContain(REMOVED);
 	});
 
 	it('names malformed .env lines in the question only by number and keeps them', async () => {
