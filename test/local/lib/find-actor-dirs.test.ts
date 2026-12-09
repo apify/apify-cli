@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 
@@ -29,6 +29,12 @@ vi.mock('node:child_process', async (importOriginal) => {
 			return original.execSync(...args);
 		}) as typeof original.execSync,
 	};
+});
+
+// Wraps the real readdir, so a test can count the directories a search reads.
+vi.mock('node:fs/promises', async (importOriginal) => {
+	const original = await importOriginal<typeof import('node:fs/promises')>();
+	return { ...original, readdir: vi.fn(original.readdir) };
 });
 
 useIsolatedGit('find-actor-dirs-git-home');
@@ -267,18 +273,47 @@ describe('findNearbyActorDirs', () => {
 		await writeActor('a/b/three');
 		await writeActor('a/b/c/four');
 
-		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual([
-			{ dir: 'a/b/three', name: 'three' },
-			{ dir: 'one', name: 'one' },
-		]);
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual({
+			actorDirs: [
+				{ dir: 'a/b/three', name: 'three' },
+				{ dir: 'one', name: 'one' },
+			],
+			more: false,
+		});
 	});
 
-	it('stops after limit Actors', async () => {
+	it('finds the nearest Actors first', async () => {
+		await writeActor('a/b/c');
+		await writeActor('z');
+
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 1 })).resolves.toEqual({
+			actorDirs: [{ dir: 'z', name: 'z' }],
+			more: true,
+		});
+	});
+
+	it('returns limit Actors and says when there are more', async () => {
 		for (const name of ['a', 'b', 'c', 'd']) {
 			await writeActor(`actors/${name}`);
 		}
 
-		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 2 })).resolves.toHaveLength(2);
+		const { actorDirs, more } = await findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 2 });
+
+		expect(actorDirs).toHaveLength(2);
+		expect(more).toBe(true);
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 4 })).resolves.toMatchObject({ more: false });
+	});
+
+	it('stops reading directories once it has found more than limit Actors', async () => {
+		await writeActor('a/one');
+		await writeActor('b/two');
+		await writeActor('c/three');
+		vi.mocked(readdir).mockClear();
+
+		await findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 1 });
+
+		// The root and two of a, b, and c: two Actors are enough to know there are more than one.
+		expect(readdir).toHaveBeenCalledTimes(3);
 	});
 
 	it('skips the same directories as findActorDirs and does not ask git', async () => {
@@ -286,9 +321,10 @@ describe('findNearbyActorDirs', () => {
 		await writeActor('node_modules/dep');
 		await write('.gitignore', 'actors/\n');
 
-		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual([
-			{ dir: 'actors/alpha', name: 'alpha' },
-		]);
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual({
+			actorDirs: [{ dir: 'actors/alpha', name: 'alpha' }],
+			more: false,
+		});
 		expect(gitState.commands).toEqual([]);
 	});
 });

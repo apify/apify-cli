@@ -36,7 +36,7 @@ function readActorName(dir: string): string | undefined {
 export interface ActorDirSearchBounds {
 	/** How many directory levels below the root to look at. */
 	maxDepth: number;
-	/** How many Actors to find before stopping. */
+	/** How many Actors to return. */
 	limit: number;
 }
 
@@ -46,38 +46,48 @@ async function walkActorDirs(root: string, bounds?: ActorDirSearchBounds): Promi
 	const found: Omit<FoundActorDir, 'ignored'>[] = [];
 	const maxDepth = bounds?.maxDepth ?? Infinity;
 	const limit = bounds?.limit ?? Infinity;
+	// Level by level, so a bounded search finds the nearest Actors first.
+	let level = [root];
 
-	const walk = async (dir: string, depth: number) => {
-		let entries;
+	for (let depth = 1; depth <= maxDepth && level.length; depth++) {
+		const next: string[] = [];
 
-		try {
-			entries = await readdir(dir, { withFileTypes: true });
-		} catch (err) {
-			cliDebugPrint('findActorDirs', { event: 'unreadable-directory', dir, err });
-
-			return;
-		}
-
-		for (const entry of entries) {
+		for (const dir of level) {
 			if (found.length >= limit) {
-				return;
+				return found;
 			}
 
-			if (!entry.isDirectory() || SKIPPED_DIRECTORY_NAMES.has(entry.name)) {
+			let entries;
+
+			try {
+				entries = await readdir(dir, { withFileTypes: true });
+			} catch (err) {
+				cliDebugPrint('findActorDirs', { event: 'unreadable-directory', dir, err });
+
 				continue;
 			}
 
-			const child = join(dir, entry.name);
+			for (const entry of entries) {
+				if (found.length >= limit) {
+					return found;
+				}
 
-			if (existsSync(join(child, LOCAL_CONFIG_PATH))) {
-				found.push({ dir: toPosixRelative(root, child), name: readActorName(child) });
-			} else if (depth < maxDepth) {
-				await walk(child, depth + 1);
+				if (!entry.isDirectory() || SKIPPED_DIRECTORY_NAMES.has(entry.name)) {
+					continue;
+				}
+
+				const child = join(dir, entry.name);
+
+				if (existsSync(join(child, LOCAL_CONFIG_PATH))) {
+					found.push({ dir: toPosixRelative(root, child), name: readActorName(child) });
+				} else {
+					next.push(child);
+				}
 			}
 		}
-	};
 
-	await walk(root, 1);
+		level = next;
+	}
 
 	return found;
 }
@@ -104,12 +114,15 @@ export async function findActorDirs(root: string): Promise<FoundActorDir[]> {
 }
 
 /**
- * Searches below `root` as `findActorDirs` does, but only `bounds.maxDepth` levels deep, stops after `bounds.limit`
- * Actors, and doesn't check .gitignore, so it answers quickly even in a home folder. Sorted by path. For hints.
+ * Searches below `root` as `findActorDirs` does, but only `bounds.maxDepth` levels deep, nearest first, and doesn't
+ * check .gitignore, so it answers quickly even in a home folder. Returns the first `bounds.limit` Actors it finds,
+ * sorted by path, and whether it found more. For hints.
  */
 export async function findNearbyActorDirs(
 	root: string,
 	bounds: ActorDirSearchBounds,
-): Promise<Omit<FoundActorDir, 'ignored'>[]> {
-	return (await walkActorDirs(root, bounds)).sort(byDir);
+): Promise<{ actorDirs: Omit<FoundActorDir, 'ignored'>[]; more: boolean }> {
+	const found = await walkActorDirs(root, { ...bounds, limit: bounds.limit + 1 });
+
+	return { actorDirs: found.slice(0, bounds.limit).sort(byDir), more: found.length > bounds.limit };
 }
