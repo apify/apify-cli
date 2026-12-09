@@ -56,10 +56,10 @@ async function readLocalActorConfig(actorDir: string): Promise<Record<string, un
 	const { exists, config } = result.unwrap();
 
 	if (!exists) {
-		const actorDirs = await findNearbyActorDirs(actorDir, ACTOR_HINT_SEARCH);
+		const { actorDirs, more } = await findNearbyActorDirs(actorDir, ACTOR_HINT_SEARCH);
 		if (actorDirs.length) {
 			const dirs = actorDirs.map(({ dir }) => toPosixRelative(process.cwd(), resolve(actorDir, dir))).join(', ');
-			envFail(`This directory has no Actor of its own. Pass --dir with one of: ${dirs}`);
+			envFail(`This directory has no Actor of its own. Pass --dir with one of: ${dirs}${more ? ', and more' : ''}`);
 		}
 
 		envFail(
