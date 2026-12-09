@@ -129,6 +129,7 @@ describe('resolveEnvTarget', () => {
 		expect(target.actorLabel).toBe('someone/shared-actor');
 		expect(target.versionSource).toBe('default');
 		expect(target.actorConfig).toBeUndefined();
+		expect(getCurrentUserInfo).not.toHaveBeenCalled();
 	});
 
 	it('finds an Actor by username/name with --actor', async () => {
@@ -267,6 +268,7 @@ describe('resolveEnvTarget', () => {
 				`Actor "nobody/nothing" doesn't exist, or your account can't access it.`,
 				250,
 			);
+			expect(getCurrentUserInfo).not.toHaveBeenCalled();
 		});
 
 		it('fails when the version does not exist and lists the versions', async () => {
