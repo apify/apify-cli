@@ -24,6 +24,7 @@ import {
 	validateEnvVarName,
 	validateEnvVarValue,
 } from '../../lib/env-vars/platform.js';
+import { keepLocalCopyCurrentForPush } from '../../lib/env-vars/push-time.js';
 import type { EnvTarget } from '../../lib/env-vars/target.js';
 import { resolveEnvTarget } from '../../lib/env-vars/target.js';
 import { useYesNoConfirm } from '../../lib/hooks/user-confirmations/useYesNoConfirm.js';
@@ -155,6 +156,7 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 			return;
 		}
 
+		const afterWrites = await keepLocalCopyCurrentForPush(target);
 		const results = new Map<string, EnvPushChange>();
 		for (const step of writes) {
 			const text = RESULT_TEXT[step.action]!;
@@ -174,6 +176,7 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 		}
 
 		const done = [...results.values()].filter((change) => change.result === 'done').length;
+		if (done) await afterWrites();
 		const summary = `Pushed ${done} of ${writes.length} changes.`;
 
 		if (done === writes.length) {
