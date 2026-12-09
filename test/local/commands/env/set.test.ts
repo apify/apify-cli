@@ -96,6 +96,9 @@ const expectNoValue = (instance: unknown) => {
 	expect(JSON.stringify((instance as Record<string, unknown>).telemetryData)).not.toContain(SECRET_VALUE);
 };
 
+// The temp dir differs per OS: on Windows it has "\\" and "~", which the suggested command quotes.
+const shellQuoted = (word: string) => (/^[\w%+,./:=@-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`);
+
 const rebuildReminder =
 	'Rebuild the Actor before runs see the change: apify builds create tester/my-actor --version 0.0';
 
@@ -344,7 +347,7 @@ describe('apify env set', () => {
 
 		expect(process.exitCode).toBe(5);
 		expect(logMessages.error.join('\n')).toContain(
-			`pipe it: printf '%s' "$VALUE" | apify env set NEW_VAR --plain --dir ${actorDir} --version 0.0`,
+			`pipe it: printf '%s' "$VALUE" | apify env set NEW_VAR --plain --dir ${shellQuoted(actorDir)} --version 0.0`,
 		);
 	});
 
@@ -368,7 +371,7 @@ describe('apify env set', () => {
 
 		expect(process.exitCode).toBe(5);
 		expect(logMessages.error.join('\n')).toContain(
-			`pipe it: printf '%s' "$VALUE" | apify env set 'MY '\\''VAR' --dir '${actorDir}/it'\\''s here'`,
+			`pipe it: printf '%s' "$VALUE" | apify env set 'MY '\\''VAR' --dir '${spacedDir.replaceAll("'", `'\\''`)}'`,
 		);
 	});
 
