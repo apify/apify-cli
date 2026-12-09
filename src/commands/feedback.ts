@@ -11,6 +11,8 @@ import { printJsonToStdout } from '../lib/utils.js';
 
 const MAX_TEXT_LENGTH = 2000;
 const MAX_ID_LENGTH = 200;
+// Same limit as the MCP server's send-feedback tool.
+const MAX_RUN_ID_LENGTH = 17;
 
 function assertMaxLength(name: string, value: string | undefined, max: number) {
 	if (value !== undefined && value.length > max) {
@@ -32,7 +34,7 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 
 	static override description =
 		'Sends feedback about the Apify CLI to the Apify team: report a problem or suggest an improvement.\n' +
-		"It isn't for feedback about Actors. To report a problem with an Actor, open an issue on its Apify Store page.\n" +
+		"Use it when a command or an Actor run fails or is unclear. Don't use it to rate an Actor's data quality or price, or to send a message to the Actor's developer.\n" +
 		"It's one-way, so you won't get a reply. For support, use https://apify.com/contact.\n" +
 		"It's sent even when telemetry is disabled, because you asked to send it. Don't include personal data, credentials, or secrets.\n" +
 		"Feedback that contains an API token or another secret isn't sent.";
@@ -47,7 +49,7 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 			command: 'apify feedback "apify push hangs on Windows after the build finishes"',
 		},
 		{
-			description: "Report a CLI error you couldn't act on, and name the Actor you worked with.",
+			description: "Report a CLI error you couldn't act on, and name the Actor involved.",
 			command:
 				'apify feedback "apify call rejected my input, but the error doesn\'t name the wrong field" --category unclear_input --actor-id <actorId>',
 		},
@@ -62,19 +64,23 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 		message: Args.string({
 			required: true,
 			catchAll: true,
-			description: `What happened, or what worked. At most ${MAX_TEXT_LENGTH} characters.`,
+			description: `What happened: what you were doing and the result. At most ${MAX_TEXT_LENGTH} characters.`,
 		}),
 	};
 
 	static override flags = {
 		'actor-id': Flags.string({
-			description: 'ID of the Actor you worked with when it happened.',
+			description: 'ID of the Actor involved.',
 		}),
 		'actor-run-id': Flags.string({
-			description: 'ID of the Actor run you worked with when it happened.',
+			description: `ID of the Actor run involved. At most ${MAX_RUN_ID_LENGTH} characters.`,
 		}),
 		'category': Flags.string({
-			description: "What kind of feedback it is. Use suggest_improvement for suggestions that aren't bugs.",
+			description:
+				'What the feedback is about. bug: an error, crash, timeout, or wrong result. ' +
+				"unclear_readme: a README or help text didn't explain how to use it. " +
+				'unclear_input: an input schema, flag, or argument was unclear, or valid-looking input was rejected. ' +
+				"suggest_improvement: a suggestion that isn't a bug.",
 			choices: ['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement'] as const,
 		}),
 		'source': Flags.string({
@@ -109,7 +115,7 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 
 		assertMaxLength('The feedback message', message, MAX_TEXT_LENGTH);
 		assertMaxLength('--actor-id', this.flags.actorId, MAX_ID_LENGTH);
-		assertMaxLength('--actor-run-id', this.flags.actorRunId, MAX_ID_LENGTH);
+		assertMaxLength('--actor-run-id', this.flags.actorRunId, MAX_RUN_ID_LENGTH);
 		assertMaxLength('--expected', this.flags.expected, MAX_TEXT_LENGTH);
 		assertMaxLength('--actual', this.flags.actual, MAX_TEXT_LENGTH);
 

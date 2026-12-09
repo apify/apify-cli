@@ -137,8 +137,9 @@ USAGE
 DESCRIPTION
   Sends feedback about the Apify CLI to the Apify team: report a problem or 
   suggest an improvement.
-  It isn't for feedback about Actors. To report a problem with an Actor, open an
-   issue on its Apify Store page.
+  Use it when a command or an Actor run fails or is unclear. Don't use it to 
+  rate an Actor's data quality or price, or to send a message to the Actor's 
+  developer.
   It's one-way, so you won't get a reply. For support, use 
   https://apify.com/contact.
   It's sent even when telemetry is disabled, because you asked to send it. Don't
@@ -154,18 +155,22 @@ USAGE
                    [--source user|model]
 
 ARGUMENTS
-  message  What happened, or what worked. At most 2000 characters.
+  message  What happened: what you were doing and the result. At most
+           2000 characters.
 
 FLAGS
-      --actor-id=<value>      ID of the Actor you worked
-                              with when it happened.
-      --actor-run-id=<value>  ID of the Actor run you worked
-                              with when it happened.
+      --actor-id=<value>      ID of the Actor involved.
+      --actor-run-id=<value>  ID of the Actor run involved.
+                              At most 17 characters.
       --actual=<value>        What actually happened. At
                               most 2000 characters.
-      --category=<option>     What kind of feedback it is.
-                              Use suggest_improvement for suggestions that aren't
-                              bugs.
+      --category=<option>     What the feedback is about.
+                              bug: an error, crash, timeout, or wrong result.
+                              unclear_readme: a README or help text didn't explain
+                              how to use it. unclear_input: an input schema, flag,
+                              or argument was unclear, or valid-looking input was
+                              rejected. suggest_improvement: a suggestion that isn't
+                              a bug.
                               <options:
                               bug|unclear_readme|unclear_input|suggest_improvement>
       --expected=<value>      What you expected to happen.

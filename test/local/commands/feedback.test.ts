@@ -125,6 +125,15 @@ describe('apify feedback', () => {
 		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ sent: true });
 	});
 
+	it('rejects a run ID over 17 characters without sending anything', async () => {
+		await testRunCommand(FeedbackCommand, { args_message: 'run fails', flags_actorRunId: 'a'.repeat(18) });
+
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(process.exitCode).toBe(1);
+		expect(lastErrorMessage()).toContain('--actor-run-id');
+		expect(lastErrorMessage()).toContain('17');
+	});
+
 	it('offers the agreed categories and no sentiment flag', () => {
 		expect(FeedbackCommand.flags.category.choices).toEqual([
 			'bug',
