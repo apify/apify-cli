@@ -52,7 +52,6 @@ describe('apify feedback', () => {
 			flags_actorId: 'abc123',
 			flags_actorRunId: 'run456',
 			flags_category: 'bug',
-			flags_sentiment: 'negative',
 			flags_source: 'user',
 			flags_expected: 'The push finishes.',
 			flags_actual: 'It hangs forever.',
@@ -70,7 +69,6 @@ describe('apify feedback', () => {
 			actor_id: 'abc123',
 			actor_run_id: 'run456',
 			category: 'bug',
-			sentiment: 'negative',
 			source: 'user',
 			expected: 'The push finishes.',
 			actual: 'It hangs forever.',
@@ -82,6 +80,8 @@ describe('apify feedback', () => {
 		expect(body.properties.os).toEqual(expect.any(String));
 		expect(body.properties.os_arch).toEqual(expect.any(String));
 		expect(body.properties.install_method).toEqual(expect.any(String));
+
+		expect(body.properties).not.toHaveProperty('sentiment');
 
 		expect(process.exitCode).toBeFalsy();
 		expect(logMessages.error.join('\n')).toMatch(/thanks for your feedback/i);
@@ -123,6 +123,16 @@ describe('apify feedback', () => {
 
 		expect(fetchMock).toHaveBeenCalledOnce();
 		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ sent: true });
+	});
+
+	it('offers the agreed categories and no sentiment flag', () => {
+		expect(FeedbackCommand.flags.category.choices).toEqual([
+			'bug',
+			'unclear_readme',
+			'unclear_input',
+			'suggest_improvement',
+		]);
+		expect(FeedbackCommand.flags).not.toHaveProperty('sentiment');
 	});
 
 	it('rejects a message over 2000 characters without sending anything', async () => {

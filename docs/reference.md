@@ -135,8 +135,10 @@ USAGE
 
 ```sh
 DESCRIPTION
-  Sends feedback about the Apify CLI to the Apify team: report a problem, or 
-  tell us something worked well.
+  Sends feedback about the Apify CLI to the Apify team: report a problem or 
+  suggest an improvement.
+  It isn't for feedback about Actors. To report a problem with an Actor, open an
+   issue on its Apify Store page.
   It's one-way, so you won't get a reply. For support, use 
   https://apify.com/contact.
   It's sent even when telemetry is disabled, because you asked to send it. Don't
@@ -147,24 +149,25 @@ USAGE
   $ apify feedback <message> [--actor-id <value>]
                    [--actor-run-id <value>] [--actual <value>]
                    [--category
-                   bug|spec_mismatch|readme_unclear|missing_capability|improvement|worked_well]
+                   bug|unclear_readme|unclear_input|suggest_improvement]
                    [--expected <value>] [--json] [--sent-by human|agent]
-                   [--sentiment positive|negative|neutral] [--source user|model]
+                   [--source user|model]
 
 ARGUMENTS
   message  What happened, or what worked. At most 2000 characters.
 
 FLAGS
-      --actor-id=<value>      ID of the Actor the feedback
-                              is about.
-      --actor-run-id=<value>  ID of the Actor run the
-                              feedback is about.
+      --actor-id=<value>      ID of the Actor you worked
+                              with when it happened.
+      --actor-run-id=<value>  ID of the Actor run you worked
+                              with when it happened.
       --actual=<value>        What actually happened. At
                               most 2000 characters.
       --category=<option>     What kind of feedback it is.
-                              Use improvement for suggestions that aren't bugs.
+                              Use suggest_improvement for suggestions that aren't
+                              bugs.
                               <options:
-                              bug|spec_mismatch|readme_unclear|missing_capability|improvement|worked_well>
+                              bug|unclear_readme|unclear_input|suggest_improvement>
       --expected=<value>      What you expected to happen.
                               At most 2000 characters.
       --json                  Format the command output as
@@ -173,8 +176,6 @@ FLAGS
                               ran this command. Defaults to agent when the CLI
                               detects an AI agent, otherwise human.
                               <options: human|agent>
-      --sentiment=<option>    How it went overall.
-                              <options: positive|negative|neutral>
       --source=<option>       Who decided to send it: user
                               means the user asked to send it, model means the agent
                               sent it on its own.

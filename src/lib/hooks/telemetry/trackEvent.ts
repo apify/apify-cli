@@ -75,8 +75,7 @@ interface CliReportedProblemEvent {
 	message: string;
 	actor_id?: string;
 	actor_run_id?: string;
-	sentiment?: 'positive' | 'negative' | 'neutral';
-	category?: 'bug' | 'spec_mismatch' | 'readme_unclear' | 'missing_capability' | 'improvement' | 'worked_well';
+	category?: 'bug' | 'unclear_readme' | 'unclear_input' | 'suggest_improvement';
 	source?: 'user' | 'model';
 	expected?: string;
 	actual?: string;

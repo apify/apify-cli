@@ -31,7 +31,8 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 	static override name = 'feedback' as const;
 
 	static override description =
-		'Sends feedback about the Apify CLI to the Apify team: report a problem, or tell us something worked well.\n' +
+		'Sends feedback about the Apify CLI to the Apify team: report a problem or suggest an improvement.\n' +
+		"It isn't for feedback about Actors. To report a problem with an Actor, open an issue on its Apify Store page.\n" +
 		"It's one-way, so you won't get a reply. For support, use https://apify.com/contact.\n" +
 		"It's sent even when telemetry is disabled, because you asked to send it. Don't include personal data, credentials, or secrets.\n" +
 		"Feedback that contains an API token or another secret isn't sent.";
@@ -46,9 +47,9 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 			command: 'apify feedback "apify push hangs on Windows after the build finishes"',
 		},
 		{
-			description: 'Report a problem with a specific Actor.',
+			description: "Report a CLI error you couldn't act on, and name the Actor you worked with.",
 			command:
-				'apify feedback "The README lists a startUrls field, but the input schema calls it urls" --actor-id <actorId> --category spec_mismatch',
+				'apify feedback "apify call rejected my input, but the error doesn\'t name the wrong field" --category unclear_input --actor-id <actorId>',
 		},
 		{
 			description: 'Report a problem as an agent, on its own initiative, with machine-readable output.',
@@ -67,18 +68,14 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 
 	static override flags = {
 		'actor-id': Flags.string({
-			description: 'ID of the Actor the feedback is about.',
+			description: 'ID of the Actor you worked with when it happened.',
 		}),
 		'actor-run-id': Flags.string({
-			description: 'ID of the Actor run the feedback is about.',
-		}),
-		'sentiment': Flags.string({
-			description: 'How it went overall.',
-			choices: ['positive', 'negative', 'neutral'] as const,
+			description: 'ID of the Actor run you worked with when it happened.',
 		}),
 		'category': Flags.string({
-			description: "What kind of feedback it is. Use improvement for suggestions that aren't bugs.",
-			choices: ['bug', 'spec_mismatch', 'readme_unclear', 'missing_capability', 'improvement', 'worked_well'] as const,
+			description: "What kind of feedback it is. Use suggest_improvement for suggestions that aren't bugs.",
+			choices: ['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement'] as const,
 		}),
 		'source': Flags.string({
 			description:
@@ -130,7 +127,6 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 			message,
 			actor_id: this.flags.actorId,
 			actor_run_id: this.flags.actorRunId,
-			sentiment: this.flags.sentiment,
 			category: this.flags.category,
 			source: this.flags.source,
 			expected: this.flags.expected,
