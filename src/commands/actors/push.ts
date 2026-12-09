@@ -33,7 +33,8 @@ import {
 	resolveDockerContext,
 	toPosix,
 } from '../../lib/docker-context.js';
-import { countLegacyEnvVars, hasLegacyEnvVars } from '../../lib/env-vars/legacy.js';
+import { countLegacyEnvVars } from '../../lib/env-vars/legacy.js';
+import { offerEnvMigration } from '../../lib/env-vars/migrate.js';
 import { sumFilesSizeInBytes } from '../../lib/files.js';
 import { findActorDirs, type FoundActorDir, toPosixRelative } from '../../lib/find-actor-dirs.js';
 import { isAbortingJobOnSignal, useAbortJobOnSignal } from '../../lib/hooks/useAbortJobOnSignal.js';
@@ -353,6 +354,17 @@ const resolveLinksForUpload = (root: string, files: string[], actorPath: string,
 	return files.flatMap((file) => expand(file, []));
 };
 
+/** When the newest of the files changed last, by mtime or ctime. A file that can't be read is left out. */
+const newestModifiedMs = (root: string, files: string[]) =>
+	files.reduce((newestMs, file) => {
+		try {
+			const { mtimeMs, ctimeMs } = statSync(join(root, file));
+			return Math.max(newestMs, mtimeMs, ctimeMs);
+		} catch {
+			return newestMs;
+		}
+	}, 0);
+
 /**
  * The Actor folder goes as an ordinary push of it would send it: its .gitignore and .actorignore apply, negations
  * included, and an ignored folder that was picked or named with --dir goes too. Only a file whose link leads out of
@@ -443,7 +455,7 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 		`Files matched by .gitignore and .actorignore are excluded. ` +
 		`Use negation patterns (e.g. !dist/) in .actorignore to force-include git-ignored files. ` +
 		`.env and .env.* files are never uploaded, except .env.example.\n` +
-		`Env vars aren't sent: "environmentVariables" in '${LOCAL_CONFIG_PATH}' applies to local runs only. Set platform env vars with apify env push or in Apify Console.\n` +
+		`Env vars aren't sent. Set platform env vars with apify env push or in Apify Console.\n` +
 		`If "dockerContextDir" leads outside the Actor folder (a monorepo Actor), push uploads the whole Git repository: ` +
 		`the Actor folder as above, and everything else that Git tracks or doesn't ignore (.actorignore doesn't apply there). ` +
 		`Outside Git, it uploads the whole Docker context as above.\n` +
@@ -513,11 +525,6 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 			default: false,
 			required: false,
 		}),
-		'allow-missing-secrets': Flags.boolean({
-			description: "Deprecated, has no effect: apify push doesn't send env vars.",
-			required: false,
-			default: false,
-		}),
 		'apply-env-vars-to-build': Flags.boolean({
 			description: `Make the environment variables also available to the Actor build process. Use --no-apply-env-vars-to-build to turn the setting off. Overrides the value of the 'applyEnvVarsToBuild' field in the '${LOCAL_CONFIG_PATH}' file. When both the field and the flag are omitted, the setting currently stored on the platform is kept.`,
 			required: false,
@@ -534,12 +541,6 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 	};
 
 	async run() {
-		if (this.flags.allowMissingSecrets) {
-			warning({
-				message: '--allow-missing-secrets is deprecated and has no effect. apify push no longer sends env vars.',
-			});
-		}
-
 		// Resolving with `.` will mean stay in the cwd folder, whereas anything else in dir will be resolved. If users pass in a full path (`/home/...`, it will correctly resolve to that)
 		const cwd = resolve(process.cwd(), this.flags.dir ?? '.');
 
@@ -627,7 +628,7 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 			} catch (err) {
 				error({ message: (err as Error).message });
 				process.exitCode ||= 1;
-				// Ctrl+C at a prompt (the Git-source question) ends a single push; here it stops the loop too.
+				// Ctrl+C at a prompt (the Git-source or the env var migration question) ends a single push; here it stops the loop too.
 				interrupted ||= (err as Error).name === 'ExitPromptError';
 			}
 
@@ -727,7 +728,7 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 
 	/** The single-Actor push: `cwd` is the Actor directory. Returns the result once a build was started. */
 	private async pushActor(cwd: string, collectedFilePaths?: string[]): Promise<PushResult | undefined> {
-		const filePathsToPush = collectedFilePaths ?? (await getActorLocalFilePaths(cwd));
+		let filePathsToPush = collectedFilePaths ?? (await getActorLocalFilePaths(cwd));
 
 		if (!filePathsToPush.length) {
 			error({ message: 'You need to call this command from a folder that has an Actor in it!' });
@@ -766,10 +767,13 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 			secretRefsCount: (this.telemetryData.push?.secretRefsCount ?? 0) + envVarCounts.secretRefsCount,
 		};
 
-		if (hasLegacyEnvVars(actorConfig)) {
-			warning({
-				message: `"environmentVariables" in ${LOCAL_CONFIG_PATH} applies to local runs only. apify push doesn't set env vars on the platform. Run apify env push, or set them in Apify Console. Run apify env migrate to move them to .env.`,
-			});
+		// The migration rewrites actor.json, so the check for newer changes on the platform takes the Actor folder's time
+		// from before it.
+		const modifiedMsBeforeMigration = envVarCounts.envVarsCount ? newestModifiedMs(cwd, filePathsToPush) : 0;
+		const migrated = await offerEnvMigration(cwd, actorConfig);
+		// A migration can add a .gitignore, so the files are listed again.
+		if (migrated) {
+			filePathsToPush = await getActorLocalFilePaths(cwd);
 		}
 
 		// A monorepo Actor builds from a Docker context above its folder, so the push uploads its repository
@@ -914,13 +918,16 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 
 			// Check when was files modified last
 			const mostRecentModifiedFileMs = uploadedFiles.reduce((modifiedMs, filePath) => {
+				// The Actor folder after a migration, which has just written to it.
+				if (migrated && (!actorPath || filePath.startsWith(`${actorPath}/`))) return modifiedMs;
+
 				const { mtimeMs, ctimeMs } = statSync(join(uploadRoot, filePath));
 
 				// Sometimes it's possible mtimeMs is some messed up value (like 2000/01/01 midnight), then we want to check created if it's newer
 				const fileModifiedMs = mtimeMs > ctimeMs ? mtimeMs : ctimeMs;
 
 				return modifiedMs > fileModifiedMs ? modifiedMs : fileModifiedMs;
-			}, 0);
+			}, modifiedMsBeforeMigration);
 			const actorModifiedMs = client?.modifiedAt.valueOf();
 
 			if (

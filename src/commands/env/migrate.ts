@@ -1,36 +1,21 @@
 import { resolve } from 'node:path';
 import process from 'node:process';
 
-import chalk from 'chalk';
-
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Flags, YesFlag } from '../../lib/command-framework/flags.js';
 import { CommandExitCodes } from '../../lib/consts.js';
-import {
-	checkDotEnvWritable,
-	describeMalformedLines,
-	ensureDotEnvGitignored,
-	isDotEnvGitignored,
-	isValidDotEnvName,
-	readDotEnv,
-	updateDotEnvContent,
-	writeDotEnv,
-} from '../../lib/env-vars/dotenv.js';
+import { describeMalformedLines } from '../../lib/env-vars/dotenv.js';
 import { envFail } from '../../lib/env-vars/errors.js';
 import { envTargetFlags } from '../../lib/env-vars/flags.js';
-import { countLegacyEnvVars, SECRET_REF_PATTERN } from '../../lib/env-vars/legacy.js';
 import {
+	applyEnvMigration,
+	planEnvMigration,
 	readActorJsonDocument,
-	readLegacySecrets,
-	removeEnvironmentVariablesFromActorJson,
-	resolveLegacyEnvVars,
+	readEnvMigrationSource,
 } from '../../lib/env-vars/migrate.js';
 import { assertDirectory } from '../../lib/env-vars/target.js';
 import { useYesNoConfirm } from '../../lib/hooks/user-confirmations/useYesNoConfirm.js';
-import { info, simpleLog, success, warning } from '../../lib/outputs.js';
-
-const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const plural = (count: number) => `${count} ${count === 1 ? 'variable' : 'variables'}`;
+import { info, simpleLog, warning } from '../../lib/outputs.js';
 
 export class EnvMigrateCommand extends ApifyCommand<typeof EnvMigrateCommand> {
 	static override name = 'migrate' as const;
@@ -85,81 +70,19 @@ export class EnvMigrateCommand extends ApifyCommand<typeof EnvMigrateCommand> {
 			);
 		}
 
-		const env = environmentVariables as Record<string, unknown>;
-
-		const invalidNames = Object.keys(env)
-			.filter((name) => !isValidDotEnvName(name))
-			.sort(byName);
-		if (invalidNames.length) {
-			envFail(
-				`These names in .actor/actor.json can't be in .env: ${invalidNames.join(', ')}. A name in .env can only have letters, digits, and underscores, and can't start with a digit. Rename them, then run the command again.`,
-			);
-		}
-
-		// Only read the secrets store when something refers to it, so a broken store doesn't stop a project without references.
-		const secrets = countLegacyEnvVars(env).secretRefsCount > 0 ? readLegacySecrets() : {};
-		const { values, missingSecrets } = resolveLegacyEnvVars(env, secrets);
-
-		const missingNames = [...new Set(missingSecrets.map(({ secretName }) => secretName))].sort(byName);
-		if (missingNames.length && !allowMissingSecrets) {
-			envFail(
-				`These secrets aren't in the local secrets store: ${missingNames.join(', ')}. Add them with apify secrets add, or pass --allow-missing-secrets to write their keys empty.`,
-			);
-		}
-
-		const dotEnv = readDotEnv(actorDir);
-		const malformedLinesWarning = describeMalformedLines(dotEnv);
+		const source = readEnvMigrationSource(actorDir, environmentVariables as Record<string, unknown>, {
+			allowMissingSecrets,
+		});
+		const malformedLinesWarning = describeMalformedLines(source.dotEnv);
 		if (malformedLinesWarning) warning({ message: `${malformedLinesWarning} They stay in .env unchanged.` });
 
-		// actor.json order, so new keys land in .env in the order the project had them.
-		const newKeys = Object.keys(values).filter((name) => !Object.hasOwn(dotEnv.vars, name));
-		const names = Object.keys(values).sort(byName);
-		const toAdd = [...newKeys].sort(byName);
-		const conflicts = names.filter((name) => Object.hasOwn(dotEnv.vars, name) && dotEnv.vars[name] !== values[name]);
-		const alreadyThere = names.filter((name) => Object.hasOwn(dotEnv.vars, name) && dotEnv.vars[name] === values[name]);
+		const plan = await planEnvMigration(actorDir, source);
 
-		// Built before the prompt, so a value that can't be written fails before anything changes.
-		let content: string | undefined;
-		if (newKeys.length) {
-			checkDotEnvWritable(actorDir);
-			content = updateDotEnvContent(dotEnv.content, Object.fromEntries(newKeys.map((name) => [name, values[name]])));
-		}
+		simpleLog({ message: plan.description, stdout: true });
 
-		const missingByKey = new Map(missingSecrets.map(({ key, secretName }) => [key, secretName]));
-		const describeSource = (name: string) => {
-			const raw = env[name];
-			if (missingByKey.has(name)) return ` (empty: secret ${missingByKey.get(name)} isn't in the local secrets store)`;
-			return typeof raw === 'string' && SECRET_REF_PATTERN.test(raw) ? ` (from secret ${raw.slice(1)})` : '';
-		};
-
-		const lines = [
-			...toAdd.map((name) => `  ${chalk.green('+')} ${name}${describeSource(name)}`),
-			...alreadyThere.map((name) => `  ${chalk.gray('=')} ${name} (already in .env)`),
-			...conflicts.map(
-				(name) => `  ${chalk.yellow('~')} ${name} (.env keeps its value; actor.json has a different one)`,
-			),
-		];
-		const gitignored = await isDotEnvGitignored(actorDir);
-
-		simpleLog({
-			message: [
-				names.length
-					? `Moving "environmentVariables" from .actor/actor.json to ${dotEnv.path}:`
-					: '"environmentVariables" in .actor/actor.json is empty, so no variables move to .env.',
-				...lines,
-				...(gitignored ? [] : [`Adding .env to .gitignore.`]),
-				'Removing "environmentVariables" from .actor/actor.json.',
-			].join('\n'),
-			stdout: true,
-		});
-
-		// Only keys that land in .env are written empty; a key already there keeps its value.
-		const writtenEmpty = [
-			...new Set(missingSecrets.filter(({ key }) => newKeys.includes(key)).map(({ secretName }) => secretName)),
-		].sort(byName);
-		if (writtenEmpty.length) {
+		if (plan.writtenEmpty.length) {
 			warning({
-				message: `These secrets aren't in the local secrets store, so their keys are written empty: ${writtenEmpty.join(', ')}. Fill them in .env.`,
+				message: `These secrets aren't in the local secrets store, so their keys are written empty: ${plan.writtenEmpty.join(', ')}. Fill them in .env.`,
 			});
 		}
 
@@ -175,30 +98,6 @@ export class EnvMigrateCommand extends ApifyCommand<typeof EnvMigrateCommand> {
 			return;
 		}
 
-		// .gitignore first, so the resolved secrets never land in a .env that Git would pick up.
-		const { added: gitignoreUpdated, tracked } = await ensureDotEnvGitignored(actorDir);
-		if (gitignoreUpdated) info({ message: 'Added .env to .gitignore.' });
-		if (tracked) {
-			warning({
-				message: ".env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git rm --cached .env.",
-			});
-		}
-
-		// .env before actor.json: a failure in between leaves the values in both files, never in neither.
-		if (content !== undefined) writeDotEnv(actorDir, content);
-		removeEnvironmentVariablesFromActorJson(actorDir);
-
-		for (const name of conflicts) {
-			warning({ message: `Kept the .env value of ${name}; actor.json had a different one.` });
-		}
-
-		success({
-			message: `Moved ${plural(toAdd.length)} to .env.`,
-			stdout: true,
-		});
-
-		if (names.length) {
-			info({ message: 'Next step: run apify env push to set these values on the platform.' });
-		}
+		await applyEnvMigration(actorDir, plan, { stdout: true });
 	}
 }

@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
@@ -354,7 +354,7 @@ describe('apify push in a repository with several Actors', () => {
 			expect(logMessages.log.join('\n')).toContain('Apify push result: SUCCEEDED');
 		});
 
-		it('records the environmentVariables counts summed over every pushed Actor', async () => {
+		it('stops each Actor with environmentVariables, pushes the others, and records the summed counts', async () => {
 			await write(
 				`actors/a/${LOCAL_CONFIG_PATH}`,
 				JSON.stringify({
@@ -378,9 +378,15 @@ describe('apify push in a repository with several Actors', () => {
 
 			const instance = await run({ flags_all: true });
 
-			expect(commandProcess.exitCode).toBeFalsy();
-			expect(pushedActorIds()).toEqual([ACTOR_A.id, ACTOR_B.id, ACTOR_C.id]);
+			expect(commandProcess.exitCode).toBe(CommandExitCodes.InvalidActorJson);
+			expect(pushedActorIds()).toEqual([ACTOR_C.id]);
+			expect(
+				stderr()
+					.split('\n')
+					.filter((line) => line.includes('"environmentVariables" in .actor/actor.json is no longer supported.')),
+			).toHaveLength(2);
 			expect(instance['telemetryData'].push).toMatchObject({ envVarsCount: 3, secretRefsCount: 1 });
+			expect(instance['telemetryData'].pushSelection).toEqual({ selected: 3, failed: 2 });
 		});
 
 		it('passes --version and --build-tag to every version payload', async () => {
@@ -444,6 +450,44 @@ describe('apify push in a repository with several Actors', () => {
 			expect(summary).toMatchObject({ ok: true, exitCode: 0 });
 			expect(summary.results[0]).toEqual({ dir: 'actors/a', ok: false, skipped: true });
 			expect(summary.results[1]).toMatchObject({ dir: 'actors/b', ok: true, exitCode: 0 });
+		});
+
+		it('asks about the environmentVariables of one Actor at a time, pushes the ones that migrate, and fails the others', async () => {
+			const withEnvVars = (name: string, environmentVariables: Record<string, string>) =>
+				JSON.stringify({ actorSpecification: 1, name, version: '0.0', buildTag: 'latest', environmentVariables });
+			await write(`actors/a/${LOCAL_CONFIG_PATH}`, withEnvVars(ACTOR_A.name, { FIRST: 'one' }));
+			await write(`actors/b/${LOCAL_CONFIG_PATH}`, withEnvVars(ACTOR_B.name, { SECOND: 'two' }));
+			const pushedBeforeQuestion: string[][] = [];
+			const answer = (confirmed: boolean) => async () => {
+				pushedBeforeQuestion.push(pushedActorIds());
+				return confirmed;
+			};
+			yesNoConfirm.mockImplementationOnce(answer(true)).mockImplementationOnce(answer(false));
+
+			const instance = await run({ flags_all: true, flags_json: true });
+
+			expect(yesNoConfirm.mock.calls.map(([{ message }]) => message.split('\n')[1])).toEqual([
+				`Moving "environmentVariables" from .actor/actor.json to ${joinPath('actors/a/.env')}:`,
+				`Moving "environmentVariables" from .actor/actor.json to ${joinPath('actors/b/.env')}:`,
+			]);
+			// The second question comes only after the first Actor is pushed.
+			expect(pushedBeforeQuestion).toEqual([[], [ACTOR_A.id]]);
+			expect(pushedActorIds()).toEqual([ACTOR_A.id, ACTOR_C.id]);
+
+			expect(await readFile(joinPath('actors/a/.env'), 'utf8')).toBe('FIRST=one\n');
+			expect(await readFile(joinPath(`actors/a/${LOCAL_CONFIG_PATH}`), 'utf8')).not.toContain('environmentVariables');
+			expect(await readFile(joinPath(`actors/b/${LOCAL_CONFIG_PATH}`), 'utf8')).toBe(
+				withEnvVars(ACTOR_B.name, { SECOND: 'two' }),
+			);
+			await expect(readFile(joinPath('actors/b/.env'), 'utf8')).rejects.toThrow('ENOENT');
+
+			expect(commandProcess.exitCode).toBe(CommandExitCodes.InvalidActorJson);
+			const summary = stdoutJson();
+			expect(summary).toMatchObject({ ok: false, exitCode: CommandExitCodes.InvalidActorJson });
+			expect(summary.results[0]).toMatchObject({ dir: 'actors/a', ok: true, exitCode: 0 });
+			expect(summary.results[1]).toEqual({ dir: 'actors/b', ok: false, exitCode: CommandExitCodes.InvalidActorJson });
+			expect(summary.results[2]).toMatchObject({ dir: 'tools/c', ok: true, exitCode: 0 });
+			expect(instance['telemetryData'].pushSelection).toEqual({ selected: 3, failed: 1 });
 		});
 
 		it('stops after the interrupted Actor and names the ones not pushed', async () => {
