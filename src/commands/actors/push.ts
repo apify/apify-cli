@@ -628,7 +628,7 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 			} catch (err) {
 				error({ message: (err as Error).message });
 				process.exitCode ||= 1;
-				// Ctrl+C at a prompt (the Git-source question) ends a single push; here it stops the loop too.
+				// Ctrl+C at a prompt (the Git-source or the env var migration question) ends a single push; here it stops the loop too.
 				interrupted ||= (err as Error).name === 'ExitPromptError';
 			}
 
