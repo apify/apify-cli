@@ -526,14 +526,17 @@ describe('apify env set and the next apify push', () => {
 		expect(actorJsonMtimeMs(actorDir)).toBe(mtimeBefore);
 	});
 
-	it('changes nothing when the write fails', async () => {
+	it('changes nothing when the write fails, even when the platform moved its modifiedAt', async () => {
 		platformUpToDateWithLocal();
-		envPlatform.failNext('create', 'NEW_VAR', new Error('Request failed'));
+		envPlatform.failNext('create', 'NEW_VAR', new Error('Request timed out'), {
+			landed: true,
+		});
 		const mtimeBefore = actorJsonMtimeMs(actorDir);
 
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
 
 		expect(process.exitCode).toBe(1);
 		expect(actorJsonMtimeMs(actorDir)).toBe(mtimeBefore);
+		expect(await pushWouldAskForForce(actorDir, actor().modifiedAt)).toBe(true);
 	});
 });

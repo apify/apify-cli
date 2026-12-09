@@ -246,14 +246,17 @@ describe('apify env rm and the next apify push', () => {
 		expect(actorJsonMtimeMs(actorDir)).toBe(mtimeBefore);
 	});
 
-	it('changes nothing when the write fails', async () => {
+	it('changes nothing when the write fails, even when the platform moved its modifiedAt', async () => {
 		platformUpToDateWithLocal();
-		envPlatform.failNext('delete', 'API_KEY', new Error('Request failed'));
+		envPlatform.failNext('delete', 'API_KEY', new Error('Request timed out'), {
+			landed: true,
+		});
 		const mtimeBefore = actorJsonMtimeMs(actorDir);
 
 		await testRunCommand(EnvRmCommand, { args_name: 'API_KEY', flags_dir: actorDir, flags_yes: true });
 
 		expect(process.exitCode).toBe(1);
 		expect(actorJsonMtimeMs(actorDir)).toBe(mtimeBefore);
+		expect(await pushWouldAskForForce(actorDir, actor().modifiedAt)).toBe(true);
 	});
 });

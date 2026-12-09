@@ -58,7 +58,7 @@ export function createEnvPlatformMock() {
 	};
 
 	const writes: EnvPlatformWrite[] = [];
-	const pendingFailures: { method: WriteMethod; name: string; error: Error }[] = [];
+	const pendingFailures: { method: WriteMethod; name: string; error: Error; landed: boolean }[] = [];
 
 	const findActor = (idOrName: string) => {
 		const [username, name] = idOrName.replace('~', '/').split('/');
@@ -70,7 +70,8 @@ export function createEnvPlatformMock() {
 	const recordWrite = (method: WriteMethod, actor: FakeActor, version: string, name: string) => {
 		const failureIndex = pendingFailures.findIndex((failure) => failure.method === method && failure.name === name);
 		if (failureIndex !== -1) {
-			const [{ error }] = pendingFailures.splice(failureIndex, 1);
+			const [{ error, landed }] = pendingFailures.splice(failureIndex, 1);
+			if (landed) actor.modifiedAt = state.modifiedAtOnWrite ?? new Date();
 			throw error;
 		}
 
@@ -152,9 +153,12 @@ export function createEnvPlatformMock() {
 		state,
 		/** Every successful write, in call order. */
 		writes,
-		/** Makes the next write of `name` with `method` throw `error`. */
-		failNext(method: WriteMethod, name: string, error: Error) {
-			pendingFailures.push({ method, name, error });
+		/**
+		 * Makes the next write of `name` with `method` throw `error`. With `landed`, the platform still moved the
+		 * `modifiedAt` of the Actor, as when a request times out after the platform got it.
+		 */
+		failNext(method: WriteMethod, name: string, error: Error, { landed = false } = {}) {
+			pendingFailures.push({ method, name, error, landed });
 		},
 		/** ApifyClient-shaped; cast it where a real client is expected. */
 		client: client as unknown,
