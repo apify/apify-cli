@@ -11,7 +11,7 @@
 To upgrade a project:
 
 1. Run `apify env migrate`. It moves `environmentVariables` into a `.env` file next to the `.actor` folder, resolves `@secret` references from `~/.apify/secrets.json` (which `apify secrets add` wrote), adds `.env` to `.gitignore`, and removes the block from `.actor/actor.json`. `apify env migrate` keeps its own `--allow-missing-secrets` flag, which writes the keys of missing secrets with an empty value.
-1. If the platform needs the same values, run `apify env push`. Since 1.14.0, `apify push` doesn't set env vars on the platform.
+1. If the platform needs the same values, run `apify env push`. Since 1.15.0, `apify push` doesn't set env vars on the platform.
 1. Remove `--allow-missing-secrets` from scripts that call `apify run` or `apify push`.
 
 `~/.apify/secrets.json` isn't deleted. Remove it when you don't need it anymore.
