@@ -96,7 +96,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		if (this.flags.json) {
 			printJsonToStdout({
 				ok: true,
-				operation: 'env-set',
+				operation: 'env.set',
 				...targetJson(target),
 				name,
 				isSecret,

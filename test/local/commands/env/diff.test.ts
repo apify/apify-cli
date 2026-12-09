@@ -161,7 +161,7 @@ describe('apify env diff', () => {
 		expect(process.exitCode).toBe(CommandExitCodes.EnvDiffFound);
 		expect(JSON.parse(stdout())).toEqual({
 			ok: true,
-			operation: 'env-diff',
+			operation: 'env.diff',
 			actor: { id: 'actor-1', name: 'tester/my-actor' },
 			version: '0.0',
 			inSync: false,
@@ -180,7 +180,7 @@ describe('apify env diff', () => {
 		expect(process.exitCode).toBeUndefined();
 		expect(JSON.parse(stdout())).toMatchObject({
 			ok: true,
-			operation: 'env-diff',
+			operation: 'env.diff',
 			inSync: true,
 			onlyInDotEnv: [],
 			onlyOnPlatform: [],
