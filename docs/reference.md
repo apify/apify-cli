@@ -1253,7 +1253,8 @@ Use these commands to manage the environment variables of an Actor version on Ap
 
 ```sh
 DESCRIPTION
-  Manage the environment variables of an Actor version on the Apify platform.
+  Manage the environment variables of an Actor version on the Apify platform. 
+  Changes need a rebuild before runs see them.
 
 SUBCOMMANDS
   env ls   Lists the env vars of an Actor version on the Apify platform.
