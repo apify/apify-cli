@@ -297,6 +297,24 @@ describe('apify feedback', () => {
 				'the message',
 			],
 			[
+				'a proxy password in a URL',
+				{ args_message: `http://auto:${unprefixedToken}@proxy.apify.com:8000 times out` },
+				{ message: 'http://auto:***@proxy.apify.com:8000 times out' },
+				'the message',
+			],
+			[
+				'an unprefixed token after -t=',
+				{ args_message: `apify login -t=${unprefixedToken} fails` },
+				{ message: 'apify login -t=*** fails' },
+				'the message',
+			],
+			[
+				'a password with special characters',
+				{ args_message: 'call fails', flags_actual: 'password=p@ssw0rd!Secret#2026 is rejected' },
+				{ actual: 'password=*** is rejected' },
+				'--actual',
+			],
+			[
 				'a quoted error that names a token',
 				{ args_message: 'invalid token: user-or-token-not-found-401' },
 				{ message: 'invalid token: ***' },
@@ -394,6 +412,8 @@ describe('apify feedback', () => {
 			'apify_proxy_groups is ignored by apify run',
 			'apify push fails when actor.json has token: process.env.APIFY_TOKEN',
 			'const token = process.env.APIFY_TOKEN is undefined in the run',
+			'new ApifyClient({ token: process.env.APIFY_TOKEN }) throws',
+			'http://proxy.apify.com:8000 rejects user@example.com',
 			'Invalid token ApifyApiError401 shown after login',
 			'the secret environmentVariables are not uploaded',
 			'password: settings.proxyPassword is ignored',
@@ -437,6 +457,14 @@ describe('apify feedback', () => {
 
 		beforeEach(() => {
 			vi.stubEnv('APIFY_CLI_DISABLE_TELEMETRY', '1');
+		});
+
+		it('sends everything after -- as the message, flag-like words included', async () => {
+			await runLikeEntrypoint(['--', 'apify', 'push', '--force', 'hangs']);
+
+			expect(sentRequests()).toHaveLength(1);
+			expect(sentRequests()[0].body.properties.message).toBe('apify push --force hangs');
+			expect(process.exitCode).toBeFalsy();
 		});
 
 		it('still names the reported command in a second report', async () => {

@@ -1,0 +1,49 @@
+import { maskCredentials } from '../../../../src/lib/hooks/telemetry/credentialsInText.js';
+
+describe('maskCredentials', () => {
+	it.each([
+		// The password in URL userinfo
+		[
+			'proxy http://auto:p4ssw0rd@proxy.apify.com:8000 times out',
+			'proxy http://auto:***@proxy.apify.com:8000 times out',
+		],
+		['socks5://groups-RESIDENTIAL:abc@10.0.0.1:1080', 'socks5://groups-RESIDENTIAL:***@10.0.0.1:1080'],
+		// A short flag joined to its value
+		['apify login -t=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5 fails', 'apify login -t=*** fails'],
+		['apify login -t Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5 fails', 'apify login -t *** fails'],
+		// A value with characters outside the token alphabet
+		['password=p@ssw0rd!Secret#2026 is rejected', 'password=*** is rejected'],
+		['password: abc+def/ghi=Jk12 is rejected', 'password: *** is rejected'],
+		['{"token":"abc+def/ghi=Jk12mn"}', '{"token":"***"}'],
+		['Authorization: Bearer abc+def/ghi=Jk12mn==', 'Authorization: Bearer ***'],
+	])('masks %s', (text, expected) => {
+		expect(maskCredentials(text)).toBe(expected);
+		expect(maskCredentials(expected)).toBe(expected);
+	});
+
+	it.each([
+		// No password in the URL
+		'http://proxy.apify.com:8000/path fails',
+		'http://user@proxy.apify.com:8000 fails',
+		'https://api.apify.com:443/v2/acts?email=me@example.com',
+		'https://example.com:8080/users/me@example.com',
+		'http://auto:<password>@proxy.apify.com:8000 fails',
+		'http://auto:$APIFY_PROXY_PASSWORD@proxy.apify.com:8000 fails',
+		// `-t` needs a separator and has to be its own word
+		'apify login -tZx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5 fails',
+		'my-t=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5',
+		'apify create my-actor -t=python-crawlee-beautifulsoup fails',
+		// Code and placeholders next to a credential word
+		'const token = process.env.APIFY_TOKEN',
+		'const token = process.env.APIFY_TOKEN;',
+		'new ApifyClient({ token: process.env.APIFY_TOKEN })',
+		'new ApifyClient({token:process.env.APIFY_TOKEN})',
+		'Authorization: `Bearer ${process.env.APIFY_TOKEN}`',
+		'token=${process.env.APIFY_TOKEN}',
+		'Invalid token ApifyApiError401',
+		'export APIFY_TOKEN=YOUR_APIFY_TOKEN_HERE, then run apify push',
+		'apify login --token <your-apify-token>',
+	])('leaves %s unchanged', (text) => {
+		expect(maskCredentials(text)).toBe(text);
+	});
+});

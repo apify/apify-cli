@@ -29,7 +29,8 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 		'Sends feedback about the Apify CLI to the Apify team: report a problem or suggest an improvement.\n' +
 		"Use it when a command or an Actor run fails or is unclear. Don't use it to rate an Actor's data quality or price, or to send a message to the Actor's developer.\n" +
 		"It's one-way, so you won't get a reply. For support, use https://apify.com/contact.\n" +
-		"Only a missing or too long message stops it. A flag value that isn't valid is left out, and the rest is sent.\n" +
+		"A flag value that isn't valid is left out, and the rest is sent. " +
+		'Quote a message that has a word starting with -, or put it after --.\n' +
 		"It's sent even when telemetry is disabled, because you asked to send it. Don't include personal data, credentials, or secrets.\n" +
 		'An API token or another secret the CLI recognizes is replaced with *** before the feedback is sent.';
 
@@ -39,7 +40,8 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 
 	static override examples = [
 		{
-			description: "Report a problem in plain words. Quote the message, so a flag it mentions isn't read as an option.",
+			description:
+				"Report a problem in plain words. Quote the message or put it after --, so a flag it mentions isn't read as an option.",
 			command: 'apify feedback "apify push hangs on Windows after the build finishes"',
 		},
 		{

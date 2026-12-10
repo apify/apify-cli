@@ -142,8 +142,8 @@ DESCRIPTION
   developer.
   It's one-way, so you won't get a reply. For support, use 
   https://apify.com/contact.
-  Only a missing or too long message stops it. A flag value that isn't valid is 
-  left out, and the rest is sent.
+  A flag value that isn't valid is left out, and the rest is sent. Quote a 
+  message that has a word starting with -, or put it after --.
   It's sent even when telemetry is disabled, because you asked to send it. Don't
    include personal data, credentials, or secrets.
   An API token or another secret the CLI recognizes is replaced with *** before 

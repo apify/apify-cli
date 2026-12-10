@@ -20,25 +20,37 @@ const PREFIXED_TOKEN_REGEX =
 // `"password": "abc…"`, `Bearer abc…`. Catches tokens that carry no prefix.
 // A bare space only counts after a flag or `Bearer`, so prose such as "Invalid token ApifyApiError401" doesn't match.
 // `-t` is the short form of `--token` in `apify login`.
+// The value runs to whitespace or a quote, because a password can hold any other character.
 const KEYED_SECRET_REGEX =
-	/((?:token|password|passwd|secret|api[_-]?key)["']?\s*[=:]\s*["']?|--[\w-]*(?:token|password|passwd|secret|api[_-]?key)\s+["']?|(?<=^|\s)-t\s+["']?|bearer\s+)([A-Za-z0-9_.~-]{16,})/gi;
+	/((?:token|password|passwd|secret|api[_-]?key)["']?\s*[=:]\s*["']?|--[\w-]*(?:token|password|passwd|secret|api[_-]?key)\s+["']?|(?<=^|\s)-t(?:\s+|=)["']?|bearer\s+)([^\s"'`]{16,})/gi;
 
-const CODE_REFERENCE_REGEX = /^[A-Za-z_]+(?:\.[A-Za-z_]+)+\.?$/;
+// The password in `scheme://user:password@host`, such as a proxy URL.
+const URL_PASSWORD_REGEX = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@?#"'`]+:)([^\s/@?#"'`]+)(?=@)/gi;
+
+const PLACEHOLDER_REGEX = /^(?:<[^>]*>|\$\{?\w+\}?|\*+)$/;
+
+const CODE_REFERENCE_REGEX = /^[A-Za-z_]+(?:\.[A-Za-z_]+)+$/;
 
 /**
  * A digit or mixed case, so a long word or a placeholder such as `YOUR_APIFY_TOKEN_HERE` isn't taken for a secret.
  * Neither is a reference to where the secret lives, such as `process.env.APIFY_TOKEN`.
  */
 function looksGenerated(value: string) {
-	if (CODE_REFERENCE_REGEX.test(value)) return false;
+	// Code and prose wrap the value: `${process.env.APIFY_TOKEN}`, `token: process.env.APIFY_TOKEN })`.
+	const core = value.replace(/^[$({<[]+/, '').replace(/[)\]}>,;.:!?]+$/, '');
 
-	return /\d/.test(value) || (/[a-z]/.test(value) && /[A-Z]/.test(value));
+	if (CODE_REFERENCE_REGEX.test(core)) return false;
+
+	return /\d/.test(core) || (/[a-z]/.test(core) && /[A-Z]/.test(core));
 }
 
 /** Replaces every credential recognised by its shape with `***`. A prefixed token keeps its prefix. */
 export function maskCredentials(text: string): string {
 	return text
 		.replace(PREFIXED_TOKEN_REGEX, `$1${MASK}`)
+		.replace(URL_PASSWORD_REGEX, (match, prefix: string, password: string) =>
+			PLACEHOLDER_REGEX.test(password) ? match : `${prefix}${MASK}`,
+		)
 		.replace(KEYED_SECRET_REGEX, (match, key: string, value: string) =>
 			looksGenerated(value) ? `${key}${MASK}` : match,
 		);
