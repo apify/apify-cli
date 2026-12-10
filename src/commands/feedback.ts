@@ -14,19 +14,13 @@ const MAX_ID_LENGTH = 200;
 // Same limit as the MCP server's send-feedback tool.
 const MAX_RUN_ID_LENGTH = 17;
 
-function assertMaxLength(name: string, value: string | undefined, max: number) {
-	if (value !== undefined && value.length > max) {
-		throw new Error(`${name} can be at most ${max} characters long, but it's ${value.length}. Nothing was sent.`);
-	}
-}
+const CATEGORIES = ['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement'] as const;
+const SOURCES = ['user', 'model'] as const;
+const SENDERS = ['human', 'agent'] as const;
 
-const FIELD_LABELS = {
-	message: 'the message',
-	actorId: '--actor-id',
-	actorRunId: '--actor-run-id',
-	expected: '--expected',
-	actual: '--actual',
-};
+function oneOf<const Value extends string>(values: readonly Value[], value: string | undefined): Value | undefined {
+	return values.find((candidate) => candidate === value);
+}
 
 export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 	static override name = 'feedback' as const;
@@ -35,6 +29,7 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 		'Sends feedback about the Apify CLI to the Apify team: report a problem or suggest an improvement.\n' +
 		"Use it when a command or an Actor run fails or is unclear. Don't use it to rate an Actor's data quality or price, or to send a message to the Actor's developer.\n" +
 		"It's one-way, so you won't get a reply. For support, use https://apify.com/contact.\n" +
+		"Only a missing or too long message stops it. A flag value that isn't valid is left out, and the rest is sent.\n" +
 		"It's sent even when telemetry is disabled, because you asked to send it. Don't include personal data, credentials, or secrets.\n" +
 		'An API token or another secret the CLI recognizes is replaced with *** before the feedback is sent.';
 
@@ -80,23 +75,20 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 				"unclear_readme: a README or help text didn't explain how to use it. " +
 				'unclear_input: an input schema, flag, or argument was unclear, or valid-looking input was rejected. ' +
 				"suggest_improvement: a suggestion that isn't a bug.",
-			choices: ['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement'] as const,
 		}),
 		'source': Flags.string({
 			description:
 				'Who decided to send it: user means the user asked to send it, model means the agent sent it on its own.',
-			choices: ['user', 'model'] as const,
 		}),
 		'expected': Flags.string({
-			description: `What you expected to happen. At most ${MAX_TEXT_LENGTH} characters.`,
+			description: `What you expected to happen. Longer text is cut to ${MAX_TEXT_LENGTH} characters.`,
 		}),
 		'actual': Flags.string({
-			description: `What actually happened. At most ${MAX_TEXT_LENGTH} characters.`,
+			description: `What actually happened. Longer text is cut to ${MAX_TEXT_LENGTH} characters.`,
 		}),
 		'sent-by': Flags.string({
 			description:
-				'Whether a human or an agent ran this command. Defaults to agent when the CLI detects an AI agent, otherwise human.',
-			choices: ['human', 'agent'] as const,
+				'Who ran this command: human or agent. Defaults to agent when the CLI detects an AI agent, otherwise human.',
 		}),
 	};
 
@@ -112,19 +104,58 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 			throw new Error('The feedback message is empty. Describe what happened, then try again.');
 		}
 
-		assertMaxLength('The feedback message', message, MAX_TEXT_LENGTH);
-		assertMaxLength('--actor-id', this.flags.actorId, MAX_ID_LENGTH);
-		assertMaxLength('--actor-run-id', this.flags.actorRunId, MAX_RUN_ID_LENGTH);
-		assertMaxLength('--expected', this.flags.expected, MAX_TEXT_LENGTH);
-		assertMaxLength('--actual', this.flags.actual, MAX_TEXT_LENGTH);
+		if (message.length > MAX_TEXT_LENGTH) {
+			throw new Error(
+				`The feedback message can be at most ${MAX_TEXT_LENGTH} characters long, but it's ${message.length}. Nothing was sent.`,
+			);
+		}
+
+		// A bad optional value never stops the report: the message is worth more than its metadata.
+		const notes: string[] = [];
+		const dropped: string[] = [];
+		const truncated: string[] = [];
+
+		const oneOfOrDrop = <const Value extends string>(flag: string, values: readonly Value[], value?: string) => {
+			const valid = oneOf(values, value);
+
+			if (value !== undefined && !valid) {
+				dropped.push(flag);
+				notes.push(`${flag} was left out: its value isn't one of ${values.join(', ')}.`);
+			}
+
+			return valid;
+		};
+
+		const shortOrDrop = (flag: string, value: string | undefined, max: number) => {
+			if (value === undefined || value.length <= max) return value;
+
+			dropped.push(flag);
+			notes.push(`${flag} was left out: it's longer than ${max} characters.`);
+			return undefined;
+		};
+
+		const category = oneOfOrDrop('--category', CATEGORIES, this.flags.category);
+		const source = oneOfOrDrop('--source', SOURCES, this.flags.source);
+		const sentBy = oneOfOrDrop('--sent-by', SENDERS, this.flags.sentBy);
 
 		const { fields, masked } = await maskCredentialsInFeedback({
-			message,
-			actorId: this.flags.actorId,
-			actorRunId: this.flags.actorRunId,
-			expected: this.flags.expected,
-			actual: this.flags.actual,
+			'message': message,
+			'--actor-id': shortOrDrop('--actor-id', this.flags.actorId, MAX_ID_LENGTH),
+			'--actor-run-id': shortOrDrop('--actor-run-id', this.flags.actorRunId, MAX_RUN_ID_LENGTH),
+			'--expected': this.flags.expected,
+			'--actual': this.flags.actual,
 		});
+
+		// Cut after masking, so a secret is never cut in half and sent as it is.
+		for (const flag of ['--expected', '--actual'] as const) {
+			const value = fields[flag];
+
+			if (value !== undefined && value.length > MAX_TEXT_LENGTH) {
+				fields[flag] = value.slice(0, MAX_TEXT_LENGTH);
+				truncated.push(flag);
+				notes.push(`${flag} was cut to ${MAX_TEXT_LENGTH} characters.`);
+			}
+		}
 
 		const metadata = useCLIMetadata();
 		const telemetryState = await useTelemetryState();
@@ -132,19 +163,19 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 
 		const sent = await sendEvent('CLI Reported Problem', {
 			message: fields.message!,
-			actor_id: fields.actorId,
-			actor_run_id: fields.actorRunId,
-			category: this.flags.category,
-			source: this.flags.source,
-			expected: fields.expected,
-			actual: fields.actual,
+			actor_id: fields['--actor-id'],
+			actor_run_id: fields['--actor-run-id'],
+			category,
+			source,
+			expected: fields['--expected'],
+			actual: fields['--actual'],
 			app_version: metadata.version,
 			os: metadata.platform,
 			os_arch: metadata.arch,
 			install_method: metadata.installMethod,
 			last_command: telemetryState.lastCommand,
 			last_command_exit_code: telemetryState.lastCommandExitCode,
-			sent_by: this.flags.sentBy ?? (aiAgent ? 'agent' : 'human'),
+			sent_by: sentBy ?? (aiAgent ? 'agent' : 'human'),
 			ai_agent: aiAgent,
 		});
 
@@ -157,13 +188,15 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 		if (masked.length) {
 			warning({
 				message:
-					`A secret in ${masked.map((field) => FIELD_LABELS[field]).join(', ')} was replaced with *** before sending. ` +
+					`A secret in ${masked.map((field) => (field === 'message' ? 'the message' : field)).join(', ')} was replaced with *** before sending. ` +
 					"It's still in your shell history, so rotate it if it's real.",
 			});
 		}
 
+		if (notes.length) warning({ message: notes.join(' ') });
+
 		if (this.flags.json) {
-			printJsonToStdout({ sent: true, masked });
+			printJsonToStdout({ sent: true, masked, dropped, truncated });
 			return;
 		}
 

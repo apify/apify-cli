@@ -123,26 +123,91 @@ describe('apify feedback', () => {
 		await testRunCommand(FeedbackCommand, { args_message: 'push hangs', flags_json: true });
 
 		expect(fetchMock).toHaveBeenCalledOnce();
-		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ sent: true, masked: [] });
+		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ sent: true, masked: [], dropped: [], truncated: [] });
 	});
 
-	it('rejects a run ID over 17 characters without sending anything', async () => {
-		await testRunCommand(FeedbackCommand, { args_message: 'run fails', flags_actorRunId: 'a'.repeat(18) });
+	it('has no sentiment flag', () => {
+		expect(FeedbackCommand.flags).not.toHaveProperty('sentiment');
+	});
+
+	it.each(['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement'])(
+		'sends the category %s',
+		async (category) => {
+			await testRunCommand(FeedbackCommand, { args_message: 'push hangs', flags_category: category });
+
+			expect(sentRequests()[0].body.properties.category).toBe(category);
+			expect(logMessages.error.join('\n')).not.toMatch(/left out/);
+		},
+	);
+
+	describe('a bad optional value', () => {
+		it.each([
+			['--category', { flags_category: 'worked_well' }, 'category'],
+			['--source', { flags_source: 'robot' }, 'source'],
+			['--actor-id', { flags_actorId: 'a'.repeat(201) }, 'actor_id'],
+			['--actor-run-id', { flags_actorRunId: 'a'.repeat(18) }, 'actor_run_id'],
+		])('in %s is left out and the report is sent', async (flag, flags, property) => {
+			await testRunCommand(FeedbackCommand, { args_message: 'push hangs', ...flags });
+
+			expect(sentRequests()).toHaveLength(1);
+			expect(sentRequests()[0].body.properties.message).toBe('push hangs');
+			expect(sentRequests()[0].body.properties).not.toHaveProperty(property);
+			expect(process.exitCode).toBeFalsy();
+			expect(logMessages.error.join('\n')).toContain(`${flag} was left out`);
+			expect(logMessages.error.join('\n')).not.toContain('a'.repeat(18));
+		});
+
+		it('in --sent-by falls back to the detected sender', async () => {
+			vi.stubEnv('CLAUDECODE', '1');
+
+			await testRunCommand(FeedbackCommand, { args_message: 'push hangs', flags_sentBy: 'robot' });
+
+			expect(sentRequests()[0].body.properties.sent_by).toBe('agent');
+			expect(logMessages.error.join('\n')).toContain('--sent-by was left out');
+		});
+
+		it('cuts a long --expected to 2000 characters after masking, so no part of a secret is sent', async () => {
+			const token = 'Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5';
+			vi.stubEnv('APIFY_TOKEN', token);
+
+			// The token straddles character 2000 of the raw text.
+			await testRunCommand(FeedbackCommand, {
+				args_message: 'push hangs',
+				flags_expected: `${'a'.repeat(1990)}${token}${'b'.repeat(50)}`,
+			});
+
+			const { expected } = sentRequests()[0].body.properties;
+			expect(expected).toHaveLength(2000);
+			expect(expected).toBe(`${'a'.repeat(1990)}***${'b'.repeat(7)}`);
+			expect(JSON.stringify(sentRequests())).not.toContain(token.slice(0, 6));
+			expect(logMessages.error.join('\n')).toContain('--expected was cut to 2000 characters');
+		});
+
+		it('lists what was left out and cut with --json and keeps stdout pure JSON', async () => {
+			await testRunCommand(FeedbackCommand, {
+				args_message: 'push hangs',
+				flags_category: 'worked_well',
+				flags_actorId: 'a'.repeat(201),
+				flags_actual: 'c'.repeat(2001),
+				flags_json: true,
+			});
+
+			expect(JSON.parse(logMessages.log.join('\n'))).toEqual({
+				sent: true,
+				masked: [],
+				dropped: ['--category', '--actor-id'],
+				truncated: ['--actual'],
+			});
+			expect(sentRequests()[0].body.properties.actual).toHaveLength(2000);
+		});
+	});
+
+	it('rejects an empty message without sending anything', async () => {
+		await testRunCommand(FeedbackCommand, { args_message: '   ' });
 
 		expect(fetchMock).not.toHaveBeenCalled();
 		expect(process.exitCode).toBe(1);
-		expect(lastErrorMessage()).toContain('--actor-run-id');
-		expect(lastErrorMessage()).toContain('17');
-	});
-
-	it('offers the agreed categories and no sentiment flag', () => {
-		expect(FeedbackCommand.flags.category.choices).toEqual([
-			'bug',
-			'unclear_readme',
-			'unclear_input',
-			'suggest_improvement',
-		]);
-		expect(FeedbackCommand.flags).not.toHaveProperty('sentiment');
+		expect(lastErrorMessage()).toMatch(/empty/);
 	});
 
 	it('rejects a message over 2000 characters without sending anything', async () => {
@@ -312,7 +377,12 @@ describe('apify feedback', () => {
 				flags_json: true,
 			});
 
-			expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ sent: true, masked: ['message', 'expected'] });
+			expect(JSON.parse(logMessages.log.join('\n'))).toEqual({
+				sent: true,
+				masked: ['message', '--expected'],
+				dropped: [],
+				truncated: [],
+			});
 			expectNoSecretLeft();
 		});
 
