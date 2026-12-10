@@ -18,6 +18,14 @@ describe('maskCredentials', () => {
 		['Authorization: Bearer abc+def/ghi=Jk12mn==', 'Authorization: Bearer ***'],
 		['Authorization: Bearer dGhpcy9pcy9hK3Rva2VuLzEyMzQ1Njc4OTA=', 'Authorization: Bearer ***'],
 		['Authorization: Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5/tailTAIL1234 fails', 'Authorization: Bearer *** fails'],
+		// Text glued to a bearer token, or a token shaped like a file path
+		['Authorization: Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5(https://api.apify.com/v2/acts)', 'Authorization: Bearer ***)'],
+		['Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5&redirect=https://x.com', 'Bearer ***'],
+		['Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5|https://api.apify.com', 'Bearer ***'],
+		['Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5@https://api.apify.com', 'Bearer ***'],
+		['Bearer Qq1Ww2Ee3Rr4Tt5Yy6Uu7/tail.Abc1 too', 'Bearer *** too'],
+		['Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5/x.y', 'Bearer ***'],
+		['Bearer org:Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5', 'Bearer ***'],
 		// A key after a URL in the same run of text
 		[
 			'{"proxyUrl":"http://proxy.apify.com:8000","password":"Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5"}',
@@ -81,7 +89,9 @@ describe('maskCredentials', () => {
 		// A URL, a path, or a variable after a credential word
 		'token: https://api.apify.com/v2/acts',
 		'invalid token: https://api.apify.com/v2/acts/abc123 returned 401',
+		'token: (https://api.apify.com/v2/acts/abc123)',
 		'secret: src/lib/foo/Bar.ts',
+		'Bearer authentication1 fails',
 		'password: /Users/me/.apify/auth.json',
 		'secret: C:\\Users\\me\\AppData\\secret1.txt not found',
 		'APIFY_TOKEN: ${{secrets.APIFY_TOKEN_V2}}',

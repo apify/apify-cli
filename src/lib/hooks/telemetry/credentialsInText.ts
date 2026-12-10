@@ -48,7 +48,8 @@ const PLACEHOLDER_REGEX = /^(?:<[^>]*>|\$\{?\w+\}?|\*+)$/;
 const CODE_REFERENCE_REGEX = /^[A-Za-z_]+(?:\.[A-Za-z_]+)+$/;
 
 // A URL, an absolute or home path, a Windows path, or a shell or CI variable.
-const LOCATION_REGEX = /:\/\/|^(?:\/|\.{1,2}\/|~\/|[A-Za-z]:\\|\$)/;
+// Only at the start: a `://` later in the value can be text glued to a secret.
+const LOCATION_REGEX = /^(?:[a-z][a-z0-9+.-]*:\/\/|\/|\.{1,2}\/|~\/|[A-Za-z]:\\|\$)/i;
 
 // A relative path to a file, such as `src/lib/foo/Bar.ts`.
 const RELATIVE_FILE_REGEX = /^[\w.-]+(?:\/[\w.-]+)+\.[A-Za-z][A-Za-z0-9]{0,5}$/;
@@ -57,11 +58,14 @@ const RELATIVE_FILE_REGEX = /^[\w.-]+(?:\/[\w.-]+)+\.[A-Za-z][A-Za-z0-9]{0,5}$/;
  * A digit or mixed case, so a long word or a placeholder such as `YOUR_APIFY_TOKEN_HERE` isn't taken for a secret.
  * Neither is a reference to where the secret lives, such as `process.env.APIFY_TOKEN` or a path.
  */
-function looksGenerated(value: string) {
-	if (LOCATION_REGEX.test(value) || RELATIVE_FILE_REGEX.test(value)) return false;
+function looksGenerated(value: string, { canBeFile = true } = {}) {
+	// Code and prose wrap the value: `(https://…)`, `<yourToken>`, `token: process.env.APIFY_TOKEN.`
+	const unwrapped = value.replace(/^[({<[]+/, '');
 
-	// Code and prose wrap the value: `<yourToken>`, `token: process.env.APIFY_TOKEN.`
-	const core = value.replace(/^[({<[]+/, '').replace(/[>.:!?]+$/, '');
+	if (LOCATION_REGEX.test(unwrapped)) return false;
+	if (canBeFile && RELATIVE_FILE_REGEX.test(value)) return false;
+
+	const core = unwrapped.replace(/[>.:!?]+$/, '');
 
 	if (CODE_REFERENCE_REGEX.test(core)) return false;
 
@@ -83,15 +87,20 @@ function maskKeyedSecrets(text: string): string {
 
 /** Replaces every credential recognised by its shape with `***`. A prefixed token keeps its prefix. */
 export function maskCredentials(text: string): string {
-	return maskKeyedSecrets(
-		text
-			.replace(PREFIXED_TOKEN_REGEX, `$1${MASK}`)
-			.replace(URL_PASSWORD_REGEX, (match, prefix: string, password: string) =>
-				PLACEHOLDER_REGEX.test(password) ? match : `${prefix}${MASK}`,
-			),
-	)
-		.replace(SHORT_FLAG_REGEX, maskKeyedValue)
-		.replace(BEARER_REGEX, maskKeyedValue);
+	return (
+		maskKeyedSecrets(
+			text
+				.replace(PREFIXED_TOKEN_REGEX, `$1${MASK}`)
+				.replace(URL_PASSWORD_REGEX, (match, prefix: string, password: string) =>
+					PLACEHOLDER_REGEX.test(password) ? match : `${prefix}${MASK}`,
+				),
+		)
+			.replace(SHORT_FLAG_REGEX, maskKeyedValue)
+			// A bearer token can hold `/` and `.`, so one shaped like a file path is still a token.
+			.replace(BEARER_REGEX, (_match, key: string, value: string) =>
+				looksGenerated(value, { canBeFile: false }) ? `${key}${MASK}` : `${key}${maskKeyedSecrets(value)}`,
+			)
+	);
 }
 
 /** {@link maskCredentials} for every string in a JSON-like value. */
