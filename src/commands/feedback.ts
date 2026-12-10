@@ -85,7 +85,7 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 			description: `What you expected to happen. Longer text is cut to ${MAX_TEXT_LENGTH} characters.`,
 		}),
 		'actual': Flags.string({
-			description: `What actually happened. Longer text is cut to ${MAX_TEXT_LENGTH} characters.`,
+			description: `What actually happened. At most ${MAX_TEXT_LENGTH} characters.`,
 		}),
 		'sent-by': Flags.string({
 			description:
