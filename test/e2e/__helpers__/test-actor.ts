@@ -20,7 +20,7 @@ export interface TestActor {
 
 /**
  * Create a temporary actor project using `apify create`.
- * Overwrites main.js with the basic test actor that writes STARTED.json + RECEIVED_INPUT.json.
+ * Overwrites main.js with the basic test actor that writes STARTED + RECEIVED_INPUT.
  */
 export async function createTestActor(prefix = 'e2e'): Promise<TestActor> {
 	const name = `${prefix}-${randomBytes(6).toString('hex')}`;
@@ -50,12 +50,12 @@ export async function getRunResults(actorDir: string): Promise<{
 	const storePath = path.join(actorDir, KV_STORE_PATH);
 
 	const [started, input] = await Promise.all([
-		readFile(path.join(storePath, 'STARTED.json'), 'utf-8').catch(() => null),
-		readFile(path.join(storePath, 'RECEIVED_INPUT.json'), 'utf-8').catch(() => null),
+		readFile(path.join(storePath, 'STARTED'), 'utf-8').catch(() => null),
+		readFile(path.join(storePath, 'RECEIVED_INPUT'), 'utf-8').catch(() => null),
 	]);
 
 	return {
-		started: started !== null && JSON.parse(started) === 'works',
+		started: started === 'works',
 		input: input ? JSON.parse(input) : null,
 	};
 }
@@ -66,10 +66,12 @@ export async function getRunResults(actorDir: string): Promise<{
 export async function cleanRunResults(actorDir: string): Promise<void> {
 	const storePath = path.join(actorDir, KV_STORE_PATH);
 
-	await Promise.all([
-		rm(path.join(storePath, 'STARTED.json'), { force: true }),
-		rm(path.join(storePath, 'RECEIVED_INPUT.json'), { force: true }),
-	]);
+	await Promise.all(
+		['STARTED', 'RECEIVED_INPUT'].flatMap((key) => [
+			rm(path.join(storePath, key), { force: true }),
+			rm(path.join(storePath, `${key}.__metadata__.json`), { force: true }),
+		]),
+	);
 }
 
 /**

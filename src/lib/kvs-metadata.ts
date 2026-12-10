@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 const STORE_METADATA_FILE_NAME = '__metadata__.json';
 
 /** Suffix of a key-value store record's metadata sidecar, as written by crawlee's storage clients. */
-const RECORD_METADATA_SUFFIX = `.${STORE_METADATA_FILE_NAME}`;
+export const RECORD_METADATA_SUFFIX = `.${STORE_METADATA_FILE_NAME}`;
 
 export interface KvsRecordMetadata {
 	key: string;
@@ -61,11 +61,15 @@ export async function writeKvsRecord({
 }
 
 /** Read a record's metadata sidecar, or undefined when there is no usable one. */
-export function readKvsRecordMetadata(storePath: string, key: string): KvsRecordMetadata | undefined {
+export const readKvsRecordMetadata = (storePath: string, key: string) =>
+	readKvsSidecar(storePath, recordMetadataFileName(key));
+
+/** Read a metadata sidecar by its file name, or undefined when it isn't usable. */
+export function readKvsSidecar(storePath: string, sidecarFileName: string): KvsRecordMetadata | undefined {
 	let metadata: KvsRecordMetadata;
 
 	try {
-		metadata = JSON.parse(readFileSync(join(storePath, recordMetadataFileName(key)), 'utf8'));
+		metadata = JSON.parse(readFileSync(join(storePath, sidecarFileName), 'utf8'));
 	} catch {
 		return undefined;
 	}
