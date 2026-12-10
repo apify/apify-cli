@@ -15,7 +15,35 @@ describe('maskCredentials', () => {
 		['password=p@ssw0rd!Secret#2026 is rejected', 'password=*** is rejected'],
 		['password: abc+def/ghi=Jk12 is rejected', 'password: *** is rejected'],
 		['{"token":"abc+def/ghi=Jk12mn"}', '{"token":"***"}'],
-		['Authorization: Bearer abc+def_ghi=Jk12mn==', 'Authorization: Bearer ***'],
+		['Authorization: Bearer abc+def/ghi=Jk12mn==', 'Authorization: Bearer ***'],
+		['Authorization: Bearer dGhpcy9pcy9hK3Rva2VuLzEyMzQ1Njc4OTA=', 'Authorization: Bearer ***'],
+		['Authorization: Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5/tailTAIL1234 fails', 'Authorization: Bearer *** fails'],
+		// A key after a URL in the same run of text
+		[
+			'{"proxyUrl":"http://proxy.apify.com:8000","password":"Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5"}',
+			'{"proxyUrl":"http://proxy.apify.com:8000","password":"***"}',
+		],
+		[
+			'{"url":"https://api.apify.com","token":"Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5"}',
+			'{"url":"https://api.apify.com","token":"***"}',
+		],
+		['url=https://api.apify.com&token=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5', 'url=https://api.apify.com&token=***'],
+		['redirect=myapp://callback&access_token=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5', 'redirect=myapp://callback&access_token=***'],
+		[
+			'curl "https://api.example.com/v1?callback=https://my.app&api_key=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5"',
+			'curl "https://api.example.com/v1?callback=https://my.app&api_key=***"',
+		],
+		// A secret inside a URL that follows a credential word
+		[
+			'invalid token: https://api.apify.com/v2/acts?token=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5 returned 401',
+			'invalid token: https://api.apify.com/v2/acts?token=*** returned 401',
+		],
+		// A quoted value runs to its closing quote
+		['{"password":"p@ss,w0rd!Secret#2026"}', '{"password":"***"}'],
+		['{"password":"Zx9Kq2Lm8;Vb4Nc6Hd1Jf3Gs5"} is rejected', '{"password":"***"} is rejected'],
+		['password: "Zx9Kq2Lm8,Vb4Nc6Hd1Jf3Gs5" is rejected', 'password: "***" is rejected'],
+		["password: 'Zx9Kq2Lm8}Vb4Nc6Hd1Jf3Gs5' is rejected", "password: '***' is rejected"],
+		['--token "Zx9Kq2Lm8&Vb4Nc6Hd1Jf3Gs5" fails', '--token "***" fails'],
 		['apify login --token Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5', 'apify login --token ***'],
 		['curl -H "Authorization: Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5"', 'curl -H "Authorization: Bearer ***"'],
 		// The text after the secret is kept
