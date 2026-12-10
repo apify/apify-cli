@@ -8,6 +8,7 @@ import { FeedbackCommand } from '../../../src/commands/feedback.js';
 import { upsertProfile, writeProfileSecret } from '../../../src/lib/auth-file.js';
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
 import { TELEMETRY_FILE_PATH } from '../../../src/lib/consts.js';
+import * as credentials from '../../../src/lib/credentials.js';
 import { useAuthSetup } from '../../__setup__/hooks/useAuthSetup.js';
 import { useConsoleSpy } from '../../__setup__/hooks/useConsoleSpy.js';
 
@@ -122,7 +123,7 @@ describe('apify feedback', () => {
 		await testRunCommand(FeedbackCommand, { args_message: 'push hangs', flags_json: true });
 
 		expect(fetchMock).toHaveBeenCalledOnce();
-		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ sent: true });
+		expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ sent: true, masked: [] });
 	});
 
 	it('rejects a run ID over 17 characters without sending anything', async () => {
@@ -158,62 +159,161 @@ describe('apify feedback', () => {
 		// A token from before tokens had a prefix: nothing about its shape gives it away.
 		const unprefixedToken = 'Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5';
 
-		it.each([
-			[
-				'an Apify API token in the message',
-				{ args_message: `apify call my-actor --token apify_api_${secret} returns 401` },
-			],
-			[
-				'an Apify API token in a URL in --actual',
-				{ args_message: 'call fails', flags_actual: `https://api.apify.com/v2/acts?token=apify_api_${secret}` },
-			],
-			['a token in --expected', { args_message: 'call fails', flags_expected: `apify_api_${secret} to work` }],
-			['a token in --actor-id', { args_message: 'call fails', flags_actorId: `apify_api_${secret}` }],
-			['a token in --actor-run-id', { args_message: 'call fails', flags_actorRunId: `apify_api_${secret}` }],
-			['an unprefixed token after --token', { args_message: `apify login --token ${unprefixedToken} fails` }],
-			['an unprefixed token in a query string', { args_message: `GET /v2/acts?token=${unprefixedToken} is 401` }],
-			['a bearer token', { args_message: `curl -H "Authorization: Bearer ${unprefixedToken}" fails` }],
-			['a password', { args_message: `proxy rejects password: ${unprefixedToken}` }],
-		])('rejects %s without sending anything', async (_, input) => {
-			await testRunCommand(FeedbackCommand, input);
-
-			expect(fetchMock).not.toHaveBeenCalled();
-			expect(process.exitCode).toBe(1);
-			expect(lastErrorMessage()).toMatch(/Nothing was sent/);
-			expect(lastErrorMessage()).not.toContain(secret);
-			expect(lastErrorMessage()).not.toContain(unprefixedToken);
-		});
-
-		it('names what looked like a secret, without repeating it', async () => {
-			await testRunCommand(FeedbackCommand, { args_message: `proxy rejects password: ${unprefixedToken}` });
-
-			expect(lastErrorMessage()).toContain('the value after `password:`');
-			expect(lastErrorMessage()).not.toContain(unprefixedToken);
-		});
-
-		it('rejects the APIFY_TOKEN value even when nothing marks it as a token', async () => {
-			vi.stubEnv('APIFY_TOKEN', unprefixedToken);
-
-			await testRunCommand(FeedbackCommand, { args_message: `the run of ${unprefixedToken} never starts` });
-
-			expect(fetchMock).not.toHaveBeenCalled();
-			expect(process.exitCode).toBe(1);
-		});
-
-		it("rejects a stored account's token even when nothing marks it as a token", async () => {
-			upsertProfile('uid', {
+		function storeToken(userId: string, token: string) {
+			upsertProfile(userId, {
 				name: null,
 				authMethod: 'token',
 				expiresAt: null,
 				hasRefreshToken: false,
 				loggedInAt: null,
 			});
-			writeProfileSecret('uid', 'token', unprefixedToken);
+			writeProfileSecret(userId, 'token', token);
+		}
+
+		function expectNoSecretLeft() {
+			const everything = JSON.stringify(sentRequests()) + logMessages.error.join('\n') + logMessages.log.join('\n');
+			expect(everything).not.toContain(secret);
+			expect(everything).not.toContain(unprefixedToken);
+		}
+
+		it.each([
+			[
+				'an Apify API token in the message',
+				{ args_message: `apify call my-actor --token apify_api_${secret} returns 401` },
+				{ message: 'apify call my-actor --token apify_api_*** returns 401' },
+				'the message',
+			],
+			[
+				'an Apify API token in a URL in --actual',
+				{ args_message: 'call fails', flags_actual: `https://api.apify.com/v2/acts?token=apify_api_${secret}` },
+				{ actual: 'https://api.apify.com/v2/acts?token=apify_api_***' },
+				'--actual',
+			],
+			[
+				'a token in --expected',
+				{ args_message: 'call fails', flags_expected: `apify_api_${secret} to work` },
+				{ expected: 'apify_api_*** to work' },
+				'--expected',
+			],
+			[
+				'a token in --actor-id',
+				{ args_message: 'call fails', flags_actorId: `apify_api_${secret}` },
+				{ actor_id: 'apify_api_***' },
+				'--actor-id',
+			],
+			[
+				'an unprefixed token after --token',
+				{ args_message: `apify login --token ${unprefixedToken} fails` },
+				{ message: 'apify login --token *** fails' },
+				'the message',
+			],
+			[
+				'an unprefixed token after -t',
+				{ args_message: `apify login -t ${unprefixedToken} fails` },
+				{ message: 'apify login -t *** fails' },
+				'the message',
+			],
+			[
+				'an unprefixed token in a query string',
+				{ args_message: `GET /v2/acts?token=${unprefixedToken} is 401` },
+				{ message: 'GET /v2/acts?token=*** is 401' },
+				'the message',
+			],
+			[
+				'a bearer token',
+				{ args_message: `curl -H "Authorization: Bearer ${unprefixedToken}" fails` },
+				{ message: 'curl -H "Authorization: Bearer ***" fails' },
+				'the message',
+			],
+			[
+				'a password',
+				{ args_message: `proxy rejects password: ${unprefixedToken}` },
+				{ message: 'proxy rejects password: ***' },
+				'the message',
+			],
+			[
+				'a quoted error that names a token',
+				{ args_message: 'invalid token: user-or-token-not-found-401' },
+				{ message: 'invalid token: ***' },
+				'the message',
+			],
+		])('masks %s and sends the report', async (_, input, properties, field) => {
+			await testRunCommand(FeedbackCommand, input);
+
+			expect(sentRequests()).toHaveLength(1);
+			expect(sentRequests()[0].body.properties).toMatchObject(properties);
+			expect(process.exitCode).toBeFalsy();
+			expect(logMessages.error.join('\n')).toContain(`A secret in ${field} was replaced with ***`);
+			expect(logMessages.error.join('\n')).toMatch(/shell history/);
+			expectNoSecretLeft();
+		});
+
+		it('masks the APIFY_TOKEN value even when nothing marks it as a token', async () => {
+			vi.stubEnv('APIFY_TOKEN', unprefixedToken);
 
 			await testRunCommand(FeedbackCommand, { args_message: `the run of ${unprefixedToken} never starts` });
 
-			expect(fetchMock).not.toHaveBeenCalled();
-			expect(process.exitCode).toBe(1);
+			expect(sentRequests()[0].body.properties.message).toBe('the run of *** never starts');
+			expectNoSecretLeft();
+		});
+
+		it.each([
+			['the message', { args_message: `the run of ${unprefixedToken} never starts` }, 'message'],
+			['--expected', { args_message: 'x', flags_expected: `the run of ${unprefixedToken} never starts` }, 'expected'],
+			['--actual', { args_message: 'x', flags_actual: `the run of ${unprefixedToken} never starts` }, 'actual'],
+			['--actor-id', { args_message: 'x', flags_actorId: `the run of ${unprefixedToken} never starts` }, 'actor_id'],
+		])("masks a stored account's unprefixed token in %s", async (_, input, property) => {
+			storeToken('uid', unprefixedToken);
+
+			await testRunCommand(FeedbackCommand, input);
+
+			expect(sentRequests()).toHaveLength(1);
+			expect(sentRequests()[0].body.properties[property]).toBe('the run of *** never starts');
+			expectNoSecretLeft();
+		});
+
+		it('still masks the other accounts when one stored secret is unreadable', async () => {
+			storeToken('broken', 'Aa1Bb2Cc3Dd4Ee5Ff6Gg7Hh8');
+			storeToken('uid', unprefixedToken);
+
+			const { getSecret } = credentials;
+			vi.spyOn(credentials, 'getSecret').mockImplementation(async (userId, kind) => {
+				if (userId === 'broken') throw new Error('keyring is locked');
+				return getSecret(userId, kind);
+			});
+
+			await testRunCommand(FeedbackCommand, { args_message: `the run of ${unprefixedToken} never starts` });
+
+			expect(sentRequests()[0].body.properties.message).toBe('the run of *** never starts');
+			expect(process.exitCode).toBeFalsy();
+		});
+
+		it('reads the stored credentials once for all fields', async () => {
+			storeToken('uid', unprefixedToken);
+			const getSecret = vi.spyOn(credentials, 'getSecret');
+
+			await testRunCommand(FeedbackCommand, {
+				args_message: 'push hangs',
+				flags_actorId: 'abc123',
+				flags_actorRunId: 'run456',
+				flags_expected: 'The push finishes.',
+				flags_actual: 'It hangs forever.',
+			});
+
+			expect(sentRequests()).toHaveLength(1);
+			expect(getSecret.mock.calls.filter(([userId]) => userId === 'uid')).toHaveLength(credentials.SECRET_KINDS.length);
+		});
+
+		it('lists the masked fields with --json and keeps stdout pure JSON', async () => {
+			await testRunCommand(FeedbackCommand, {
+				args_message: `apify login -t ${unprefixedToken} fails`,
+				flags_expected: `apify_api_${secret} to work`,
+				flags_actual: 'It fails.',
+				flags_json: true,
+			});
+
+			expect(JSON.parse(logMessages.log.join('\n'))).toEqual({ sent: true, masked: ['message', 'expected'] });
+			expectNoSecretLeft();
 		});
 
 		it.each([
@@ -223,15 +323,19 @@ describe('apify feedback', () => {
 			'the token misconfiguration message is confusing',
 			'apify_proxy_groups is ignored by apify run',
 			'apify push fails when actor.json has token: process.env.APIFY_TOKEN',
+			'const token = process.env.APIFY_TOKEN is undefined in the run',
 			'Invalid token ApifyApiError401 shown after login',
 			'the secret environmentVariables are not uploaded',
 			'password: settings.proxyPassword is ignored',
 			'API_KEY=process.env.MY_SERVICE_KEY is not passed to the run',
-		])('still sends a report that only talks about tokens: %s', async (message) => {
+			'apify create my-actor -t python-crawlee-beautifulsoup fails',
+			'the input-token-validator123 Actor fails',
+		])('sends a report that only talks about tokens unchanged: %s', async (message) => {
 			await testRunCommand(FeedbackCommand, { args_message: message });
 
 			expect(sentRequests()).toHaveLength(1);
 			expect(sentRequests()[0].body.properties.message).toBe(message);
+			expect(logMessages.error.join('\n')).not.toMatch(/replaced with/);
 		});
 	});
 

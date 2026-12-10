@@ -19,8 +19,9 @@ const PREFIXED_TOKEN_REGEX =
 // A value handed to something named like a credential: `--token abc…`, `?token=abc…`, `APIFY_TOKEN=abc…`,
 // `"password": "abc…"`, `Bearer abc…`. Catches tokens that carry no prefix.
 // A bare space only counts after a flag or `Bearer`, so prose such as "Invalid token ApifyApiError401" doesn't match.
+// `-t` is the short form of `--token` in `apify login`.
 const KEYED_SECRET_REGEX =
-	/((?:token|password|passwd|secret|api[_-]?key)["']?\s*[=:]\s*["']?|--[\w-]*(?:token|password|passwd|secret|api[_-]?key)\s+["']?|bearer\s+)([A-Za-z0-9_.~-]{16,})/gi;
+	/((?:token|password|passwd|secret|api[_-]?key)["']?\s*[=:]\s*["']?|--[\w-]*(?:token|password|passwd|secret|api[_-]?key)\s+["']?|(?<=^|\s)-t\s+["']?|bearer\s+)([A-Za-z0-9_.~-]{16,})/gi;
 
 const CODE_REFERENCE_REGEX = /^[A-Za-z_]+(?:\.[A-Za-z_]+)+\.?$/;
 
@@ -62,33 +63,60 @@ export function maskCredentialsDeep<T>(value: T): T {
 async function ownCredentials(): Promise<string[]> {
 	const found: (string | undefined)[] = [process.env[APIFY_ENV_VARS.TOKEN], process.env[APIFY_ENV_VARS.PROXY_PASSWORD]];
 
-	try {
-		await ensureCredentialsCurrent();
-
-		for (const { id } of listProfiles()) {
-			for (const kind of SECRET_KINDS) found.push(await getSecret(id, kind));
+	const attempt = async (read: () => Promise<void> | void) => {
+		try {
+			await read();
+		} catch (error) {
+			cliDebugPrint('credentialsInText', 'failed to read the stored credentials', error);
 		}
-	} catch (error) {
-		cliDebugPrint('credentialsInText', 'failed to read the stored credentials', error);
+	};
+
+	await attempt(ensureCredentialsCurrent);
+
+	let profileIds: string[] = [];
+	await attempt(() => {
+		profileIds = listProfiles().map(({ id }) => id);
+	});
+
+	for (const id of profileIds) {
+		for (const kind of SECRET_KINDS) {
+			// One unreadable secret mustn't leave the other accounts' tokens unmasked.
+			await attempt(async () => {
+				found.push(await getSecret(id, kind));
+			});
+		}
 	}
 
 	return found.map((value) => value?.trim() ?? '').filter((value) => value.length >= MIN_STORED_SECRET_LENGTH);
 }
 
 /**
- * Says what in the text is one of this machine's own credentials or is shaped like a token or password,
- * without repeating the value. Resolves to `undefined` when nothing is.
+ * Masks credentials in text the user typed for `apify feedback`: this machine's own credentials, matched verbatim,
+ * then anything shaped like a token or password. Reads the stored credentials once for all fields.
+ * `masked` names the fields that changed.
  */
-export async function findCredential(text: string): Promise<string | undefined> {
-	if (text.search(PREFIXED_TOKEN_REGEX) !== -1) return 'an Apify API token';
+export async function maskCredentialsInFeedback<Field extends string>(
+	fields: Record<Field, string | undefined>,
+): Promise<{ fields: Record<Field, string | undefined>; masked: Field[] }> {
+	// Longest first, so a credential that contains another one is replaced whole.
+	const credentials = (await ownCredentials()).sort((a, b) => b.length - a.length);
 
-	for (const [, key, value] of text.matchAll(KEYED_SECRET_REGEX)) {
-		if (looksGenerated(value)) return `the value after \`${key.replace(/["']/g, '').trim()}\``;
+	const result = { ...fields };
+	const masked: Field[] = [];
+
+	for (const name of Object.keys(fields) as Field[]) {
+		const original = fields[name];
+		if (original === undefined) continue;
+
+		let text = original;
+		for (const credential of credentials) text = text.replaceAll(credential, MASK);
+		text = maskCredentials(text);
+
+		if (text !== original) {
+			result[name] = text;
+			masked.push(name);
+		}
 	}
 
-	if ((await ownCredentials()).some((credential) => text.includes(credential))) {
-		return 'a credential stored on this machine';
-	}
-
-	return undefined;
+	return { fields: result, masked };
 }

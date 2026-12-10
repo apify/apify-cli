@@ -1,12 +1,12 @@
 import { ApifyCommand } from '../lib/command-framework/apify-command.js';
 import { Args } from '../lib/command-framework/args.js';
 import { Flags } from '../lib/command-framework/flags.js';
-import { findCredential } from '../lib/hooks/telemetry/credentialsInText.js';
+import { maskCredentialsInFeedback } from '../lib/hooks/telemetry/credentialsInText.js';
 import { detectAiAgent } from '../lib/hooks/telemetry/detectEnvironment.js';
 import { sendEvent } from '../lib/hooks/telemetry/trackEvent.js';
 import { useTelemetryState } from '../lib/hooks/telemetry/useTelemetryState.js';
 import { useCLIMetadata } from '../lib/hooks/useCLIMetadata.js';
-import { success } from '../lib/outputs.js';
+import { success, warning } from '../lib/outputs.js';
 import { printJsonToStdout } from '../lib/utils.js';
 
 const MAX_TEXT_LENGTH = 2000;
@@ -20,16 +20,13 @@ function assertMaxLength(name: string, value: string | undefined, max: number) {
 	}
 }
 
-async function assertNoCredential(name: string, value: string | undefined) {
-	const credential = value === undefined ? undefined : await findCredential(value);
-
-	if (credential) {
-		throw new Error(
-			`${name} contains what looks like a secret: ${credential}. Nothing was sent. ` +
-				'Replace it with a placeholder such as <token>, then try again.',
-		);
-	}
-}
+const FIELD_LABELS = {
+	message: 'the message',
+	actorId: '--actor-id',
+	actorRunId: '--actor-run-id',
+	expected: '--expected',
+	actual: '--actual',
+};
 
 export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 	static override name = 'feedback' as const;
@@ -39,7 +36,7 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 		"Use it when a command or an Actor run fails or is unclear. Don't use it to rate an Actor's data quality or price, or to send a message to the Actor's developer.\n" +
 		"It's one-way, so you won't get a reply. For support, use https://apify.com/contact.\n" +
 		"It's sent even when telemetry is disabled, because you asked to send it. Don't include personal data, credentials, or secrets.\n" +
-		"Feedback that contains an API token or another secret isn't sent.";
+		'An API token or another secret the CLI recognizes is replaced with *** before the feedback is sent.';
 
 	static override group = 'Utilities';
 
@@ -121,24 +118,26 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 		assertMaxLength('--expected', this.flags.expected, MAX_TEXT_LENGTH);
 		assertMaxLength('--actual', this.flags.actual, MAX_TEXT_LENGTH);
 
-		await assertNoCredential('The feedback message', message);
-		await assertNoCredential('--actor-id', this.flags.actorId);
-		await assertNoCredential('--actor-run-id', this.flags.actorRunId);
-		await assertNoCredential('--expected', this.flags.expected);
-		await assertNoCredential('--actual', this.flags.actual);
+		const { fields, masked } = await maskCredentialsInFeedback({
+			message,
+			actorId: this.flags.actorId,
+			actorRunId: this.flags.actorRunId,
+			expected: this.flags.expected,
+			actual: this.flags.actual,
+		});
 
 		const metadata = useCLIMetadata();
 		const telemetryState = await useTelemetryState();
 		const aiAgent = detectAiAgent();
 
 		const sent = await sendEvent('CLI Reported Problem', {
-			message,
-			actor_id: this.flags.actorId,
-			actor_run_id: this.flags.actorRunId,
+			message: fields.message!,
+			actor_id: fields.actorId,
+			actor_run_id: fields.actorRunId,
 			category: this.flags.category,
 			source: this.flags.source,
-			expected: this.flags.expected,
-			actual: this.flags.actual,
+			expected: fields.expected,
+			actual: fields.actual,
 			app_version: metadata.version,
 			os: metadata.platform,
 			os_arch: metadata.arch,
@@ -155,8 +154,16 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 			);
 		}
 
+		if (masked.length) {
+			warning({
+				message:
+					`A secret in ${masked.map((field) => FIELD_LABELS[field]).join(', ')} was replaced with *** before sending. ` +
+					"It's still in your shell history, so rotate it if it's real.",
+			});
+		}
+
 		if (this.flags.json) {
-			printJsonToStdout({ sent: true });
+			printJsonToStdout({ sent: true, masked });
 			return;
 		}
 
