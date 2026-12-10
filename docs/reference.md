@@ -135,19 +135,13 @@ USAGE
 
 ```sh
 DESCRIPTION
-  Sends feedback about the Apify CLI to the Apify team: report a problem or 
-  suggest an improvement.
-  Use it when a command or an Actor run fails or is unclear. Don't use it to 
-  rate an Actor's data quality or price, or to send a message to the Actor's 
-  developer.
-  It's one-way, so you won't get a reply. For support, use 
+  Sends feedback about the CLI to the Apify team.
+  Use this command to report a problem with the CLI or suggest an improvement. 
+  Don't use it to rate an Actor or to contact its developer.
+  You won't get a reply to your feedback. For support, go to 
   https://apify.com/contact.
-  A flag value that isn't valid is left out, and the rest is sent. If the 
-  message starts with -, put it after --. Flags go before --.
-  It's sent even when telemetry is disabled, because you asked to send it. Don't
-   include personal data, credentials, or secrets.
-  An API token or another secret the CLI recognizes is replaced with *** before 
-  the feedback is sent.
+  Apify gets your feedback even if telemetry is disabled.
+  Don't include your personal data or secrets in the message.
 
 USAGE
   $ apify feedback <message> [--actor-id <value>]
@@ -156,32 +150,31 @@ USAGE
                    [--sent-by <value>] [--source <value>]
 
 ARGUMENTS
-  message  What happened: what you were doing and the result. At most
-           2000 characters.
+  message  What you were doing and what went wrong. At most 2000
+           characters. If the message starts with -, put -- before it.
 
 FLAGS
-      --actor-id=<value>      ID of the Actor involved.
-      --actor-run-id=<value>  ID of the Actor run involved.
-                              At most 17 characters.
-      --actual=<value>        What actually happened. Longer
-                              text is cut to 2000 characters.
-      --category=<value>      What the feedback is about.
-                              bug: an error, crash, timeout, or wrong result.
-                              unclear_readme: a README or help text didn't explain
-                              how to use it. unclear_input: an input schema, flag,
-                              or argument was unclear, or valid-looking input was
-                              rejected. suggest_improvement: a suggestion that isn't
-                              a bug.
+      --actor-id=<value>      ID of the Actor that the
+                              feedback is about.
+      --actor-run-id=<value>  ID of the Actor run that the
+                              feedback is about. At most 17 characters.
+      --actual=<value>        What actually happened. At
+                              most 2000 characters.
+      --category=<value>      Type of feedback, one of: bug
+                              (an error, crash, timeout, or wrong result),
+                              unclear_readme (a README or help text that isn't
+                              helpful), unclear_input (an unclear input schema,
+                              flag, or argument, or valid input that was rejected),
+                              suggest_improvement (a suggestion that isn't a bug).
       --expected=<value>      What you expected to happen.
-                              Longer text is cut to 2000 characters.
+                              At most 2000 characters.
       --json                  Format the command output as
                               JSON.
       --sent-by=<value>       Who ran this command: human or
                               agent. Defaults to agent when the CLI detects an AI
                               agent, otherwise human.
-      --source=<value>        Who decided to send it: user
-                              means the user asked to send it, model means the agent
-                              sent it on its own.
+      --source=<value>        Who decided to send the
+                              feedback: user if a person, model if an AI agent.
 ```
 <!-- general-commands-end -->
 <!-- prettier-ignore-end -->

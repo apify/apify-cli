@@ -26,13 +26,11 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 	static override name = 'feedback' as const;
 
 	static override description =
-		'Sends feedback about the Apify CLI to the Apify team: report a problem or suggest an improvement.\n' +
-		"Use it when a command or an Actor run fails or is unclear. Don't use it to rate an Actor's data quality or price, or to send a message to the Actor's developer.\n" +
-		"It's one-way, so you won't get a reply. For support, use https://apify.com/contact.\n" +
-		"A flag value that isn't valid is left out, and the rest is sent. " +
-		'If the message starts with -, put it after --. Flags go before --.\n' +
-		"It's sent even when telemetry is disabled, because you asked to send it. Don't include personal data, credentials, or secrets.\n" +
-		'An API token or another secret the CLI recognizes is replaced with *** before the feedback is sent.';
+		'Sends feedback about the CLI to the Apify team.\n' +
+		"Use this command to report a problem with the CLI or suggest an improvement. Don't use it to rate an Actor or to contact its developer.\n" +
+		"You won't get a reply to your feedback. For support, go to https://apify.com/contact.\n" +
+		'Apify gets your feedback even if telemetry is disabled.\n' +
+		"Don't include your personal data or secrets in the message.";
 
 	static override group = 'Utilities';
 
@@ -59,30 +57,29 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 		message: Args.string({
 			required: true,
 			catchAll: true,
-			description: `What happened: what you were doing and the result. At most ${MAX_TEXT_LENGTH} characters.`,
+			description: `What you were doing and what went wrong. At most ${MAX_TEXT_LENGTH} characters. If the message starts with -, put -- before it.`,
 		}),
 	};
 
 	static override flags = {
 		'actor-id': Flags.string({
-			description: 'ID of the Actor involved.',
+			description: 'ID of the Actor that the feedback is about.',
 		}),
 		'actor-run-id': Flags.string({
-			description: `ID of the Actor run involved. At most ${MAX_RUN_ID_LENGTH} characters.`,
+			description: `ID of the Actor run that the feedback is about. At most ${MAX_RUN_ID_LENGTH} characters.`,
 		}),
 		'category': Flags.string({
 			description:
-				'What the feedback is about. bug: an error, crash, timeout, or wrong result. ' +
-				"unclear_readme: a README or help text didn't explain how to use it. " +
-				'unclear_input: an input schema, flag, or argument was unclear, or valid-looking input was rejected. ' +
-				"suggest_improvement: a suggestion that isn't a bug.",
+				'Type of feedback, one of: bug (an error, crash, timeout, or wrong result), ' +
+				"unclear_readme (a README or help text that isn't helpful), " +
+				'unclear_input (an unclear input schema, flag, or argument, or valid input that was rejected), ' +
+				"suggest_improvement (a suggestion that isn't a bug).",
 		}),
 		'source': Flags.string({
-			description:
-				'Who decided to send it: user means the user asked to send it, model means the agent sent it on its own.',
+			description: 'Who decided to send the feedback: user if a person, model if an AI agent.',
 		}),
 		'expected': Flags.string({
-			description: `What you expected to happen. Longer text is cut to ${MAX_TEXT_LENGTH} characters.`,
+			description: `What you expected to happen. At most ${MAX_TEXT_LENGTH} characters.`,
 		}),
 		'actual': Flags.string({
 			description: `What actually happened. At most ${MAX_TEXT_LENGTH} characters.`,
