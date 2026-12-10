@@ -30,7 +30,7 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 		"Use it when a command or an Actor run fails or is unclear. Don't use it to rate an Actor's data quality or price, or to send a message to the Actor's developer.\n" +
 		"It's one-way, so you won't get a reply. For support, use https://apify.com/contact.\n" +
 		"A flag value that isn't valid is left out, and the rest is sent. " +
-		'Quote a message that has a word starting with -, or put it after --.\n' +
+		'If the message starts with -, put it after --. Flags go before --.\n' +
 		"It's sent even when telemetry is disabled, because you asked to send it. Don't include personal data, credentials, or secrets.\n" +
 		'An API token or another secret the CLI recognizes is replaced with *** before the feedback is sent.';
 
@@ -40,8 +40,7 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 
 	static override examples = [
 		{
-			description:
-				"Report a problem in plain words. Quote the message or put it after --, so a flag it mentions isn't read as an option.",
+			description: "Report a problem in plain words. Quote the message, so a flag it mentions isn't read as an option.",
 			command: 'apify feedback "apify push hangs on Windows after the build finishes"',
 		},
 		{
@@ -181,18 +180,21 @@ export class FeedbackCommand extends ApifyCommand<typeof FeedbackCommand> {
 			ai_agent: aiAgent,
 		});
 
-		if (!sent) {
-			throw new Error(
-				"Your feedback couldn't be sent. Try again, or open an issue at https://github.com/apify/apify-cli/issues/new.",
-			);
-		}
-
+		// Before the failure too: the secret is in the shell history either way.
 		if (masked.length) {
 			warning({
 				message:
-					`A secret in ${masked.map((field) => (field === 'message' ? 'the message' : field)).join(', ')} was replaced with *** before sending. ` +
+					`A secret in ${masked.map((field) => (field === 'message' ? 'the message' : field)).join(', ')} ` +
+					`${sent ? 'was replaced with *** before sending' : 'was found'}. ` +
 					"It's still in your shell history, so rotate it if it's real.",
 			});
+		}
+
+		if (!sent) {
+			throw new Error(
+				"Your feedback couldn't be sent. Try again, or open an issue at https://github.com/apify/apify-cli/issues/new." +
+					(masked.length ? ' Remove the secret from the text before you open an issue.' : ''),
+			);
 		}
 
 		if (notes.length) warning({ message: notes.join(' ') });

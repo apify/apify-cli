@@ -331,6 +331,23 @@ describe('apify feedback', () => {
 			expectNoSecretLeft();
 		});
 
+		it('warns about the secret when the send fails, and says to remove it before opening an issue', async () => {
+			fetchMock.mockImplementation(async () => new Response('server error', { status: 500 }));
+
+			await testRunCommand(FeedbackCommand, {
+				args_message: `apify login --token ${unprefixedToken} fails`,
+				flags_json: true,
+			});
+
+			expect(process.exitCode).toBe(1);
+			expect(logMessages.error.join('\n')).toContain('A secret in the message was found');
+			expect(logMessages.error.join('\n')).toMatch(/shell history/);
+			expect(lastErrorMessage()).toMatch(/couldn't be sent/);
+			expect(lastErrorMessage()).toContain('Remove the secret from the text before you open an issue');
+			expect(logMessages.log).toEqual([]);
+			expectNoSecretLeft();
+		});
+
 		it('masks the APIFY_TOKEN value even when nothing marks it as a token', async () => {
 			vi.stubEnv('APIFY_TOKEN', unprefixedToken);
 

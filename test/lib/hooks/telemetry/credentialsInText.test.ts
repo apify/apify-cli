@@ -15,7 +15,23 @@ describe('maskCredentials', () => {
 		['password=p@ssw0rd!Secret#2026 is rejected', 'password=*** is rejected'],
 		['password: abc+def/ghi=Jk12 is rejected', 'password: *** is rejected'],
 		['{"token":"abc+def/ghi=Jk12mn"}', '{"token":"***"}'],
-		['Authorization: Bearer abc+def/ghi=Jk12mn==', 'Authorization: Bearer ***'],
+		['Authorization: Bearer abc+def_ghi=Jk12mn==', 'Authorization: Bearer ***'],
+		['apify login --token Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5', 'apify login --token ***'],
+		['curl -H "Authorization: Bearer Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5"', 'curl -H "Authorization: Bearer ***"'],
+		// The text after the secret is kept
+		[
+			'GET /v2/acts?token=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5&status=SUCCEEDED&limit=5',
+			'GET /v2/acts?token=***&status=SUCCEEDED&limit=5',
+		],
+		['{token:Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5}', '{token:***}'],
+		['token=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5, then it fails', 'token=***, then it fails'],
+		['call(token=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5); retry', 'call(token=***); retry'],
+		['[token=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5]', '[token=***]'],
+		// The host stays when the user is named like a credential
+		['http://token:Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5@proxy.apify.com:8000', 'http://token:***@proxy.apify.com:8000'],
+		// A password with `@` in it, and an empty user
+		['http://auto:p@ssw0rd-tail@proxy.apify.com:8000 fails', 'http://auto:***@proxy.apify.com:8000 fails'],
+		['redis://:s3cretPw@cache.internal:6379', 'redis://:***@cache.internal:6379'],
 	])('masks %s', (text, expected) => {
 		expect(maskCredentials(text)).toBe(expected);
 		expect(maskCredentials(expected)).toBe(expected);
@@ -29,6 +45,20 @@ describe('maskCredentials', () => {
 		'https://example.com:8080/users/me@example.com',
 		'http://auto:<password>@proxy.apify.com:8000 fails',
 		'http://auto:$APIFY_PROXY_PASSWORD@proxy.apify.com:8000 fails',
+		'ssh://git@github.com:22/path',
+		'http://localhost:3000 and user:pass1@host',
+		'https://api.apify.com:443/v2/acts sent to me@example.com',
+		'http://auto:${PW}@proxy.apify.com:8000 fails',
+		'http://token:<password>@proxy.apify.com:8000 fails',
+		// A URL, a path, or a variable after a credential word
+		'token: https://api.apify.com/v2/acts',
+		'invalid token: https://api.apify.com/v2/acts/abc123 returned 401',
+		'secret: src/lib/foo/Bar.ts',
+		'password: /Users/me/.apify/auth.json',
+		'secret: C:\\Users\\me\\AppData\\secret1.txt not found',
+		'APIFY_TOKEN: ${{secrets.APIFY_TOKEN_V2}}',
+		'--build-arg NPM_TOKEN=$NPM_TOKEN_READONLY1',
+		'docker build -t my-registry.io/actor:1.0.0 . fails',
 		// `-t` needs a separator and has to be its own word
 		'apify login -tZx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5 fails',
 		'my-t=Zx9Kq2Lm8Vb4Nc6Hd1Jf3Gs5',
