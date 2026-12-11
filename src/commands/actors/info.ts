@@ -1,26 +1,26 @@
-import type { Actor, ActorChargeEvent, ActorTaggedBuild, ApifyApiError, ApifyClient, Build, User } from 'apify-client';
+import type { Actor, ActorTaggedBuild, ApifyApiError, ApifyClient, Build, User } from 'apify-client';
 import chalk from 'chalk';
 
+import { getEffectivePricingInfo, type PricingInfo, resolvePricingForTier } from '../../lib/actor-pricing.js';
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { Flags } from '../../lib/command-framework/flags.js';
 import { resolveActorContext } from '../../lib/commands/resolve-actor-context.js';
 import { CompactMode, ResponsiveTable } from '../../lib/commands/responsive-table.js';
 import { error, simpleLog } from '../../lib/outputs.js';
-import { DurationFormatter, getLoggedClientOrThrow, printJsonToStdout, TimestampFormatter } from '../../lib/utils.js';
+import {
+	DurationFormatter,
+	getCurrentUserInfo,
+	getLoggedClientOrThrow,
+	printJsonToStdout,
+	TimestampFormatter,
+} from '../../lib/utils.js';
 
 interface HydratedActorInfo extends Omit<Actor, 'taggedBuilds'> {
 	taggedBuilds?: Record<string, ActorTaggedBuild & { build?: Build }>;
 	actorMaker?: User;
+	currentPricingInfo?: PricingInfo;
 }
-
-// apify-client's ActorChargeEvent declares eventPriceUsd as required and is missing
-// eventTieredPricingUsd. Tiered pay-per-event pricing shipped on the platform after the SDK type
-// was last updated; remodel locally until upstream catches up: https://github.com/apify/apify-client-js
-type ChargeEventShape = Omit<ActorChargeEvent, 'eventPriceUsd'> & {
-	eventPriceUsd?: number;
-	eventTieredPricingUsd?: Record<string, { tieredEventPriceUsd: number }>;
-};
 
 // Event prices are routinely sub-cent (e.g. $0.005, $0.00079) so plain toFixed(2) rounds them to
 // "$0.00" and hides the real cost. Use 2 decimals at >= $0.01, otherwise 2 significant figures.
@@ -120,6 +120,15 @@ export class ActorsInfoCommand extends ApifyCommand<typeof ActorsInfoCommand> {
 
 		actorInfo.actorMaker = actorMaker;
 
+		const effectivePricingInfo = getEffectivePricingInfo(actorInfo.pricingInfos as PricingInfo[] | undefined);
+
+		if (effectivePricingInfo) {
+			// Already fetched while logging in. `plan` is missing from the type.
+			const { plan } = (await getCurrentUserInfo()) as { plan?: { tier?: string } };
+
+			actorInfo.currentPricingInfo = resolvePricingForTier(effectivePricingInfo, plan?.tier);
+		}
+
 		// Hydrate builds
 		for (const taggedBuild of Object.values(actorInfo.taggedBuilds ?? {})) {
 			if (!taggedBuild.buildId) {
@@ -208,20 +217,17 @@ export class ActorsInfoCommand extends ApifyCommand<typeof ActorsInfoCommand> {
 		}
 
 		// Pricing info
-		const pricingInfo = actorInfo.pricingInfos;
+		const { currentPricingInfo } = actorInfo;
 
-		if (pricingInfo?.length) {
-			// We only print the latest pricing info
-			const latestPricingInfo = pricingInfo.at(-1)!;
-
-			switch (latestPricingInfo.pricingModel) {
+		if (currentPricingInfo) {
+			switch (currentPricingInfo.pricingModel) {
 				case 'FLAT_PRICE_PER_MONTH': {
 					message.push(
-						`${chalk.yellow('Pricing information:')} ${chalk.bgGray(`$${latestPricingInfo.pricePerUnitUsd}/month + usage`)}`,
+						`${chalk.yellow('Pricing information:')} ${chalk.bgGray(`$${currentPricingInfo.pricePerUnitUsd}/month + usage`)}`,
 					);
 
-					if (latestPricingInfo.trialMinutes) {
-						const minutesToMs = latestPricingInfo.trialMinutes * 60 * 1000;
+					if (currentPricingInfo.trialMinutes) {
+						const minutesToMs = currentPricingInfo.trialMinutes * 60 * 1000;
 						const duration = DurationFormatter.format(minutesToMs);
 
 						message.push(`     ${chalk.yellow('Trial duration:')} ${chalk.bold(duration)}`);
@@ -230,31 +236,34 @@ export class ActorsInfoCommand extends ApifyCommand<typeof ActorsInfoCommand> {
 					break;
 				}
 				case 'PRICE_PER_DATASET_ITEM': {
-					const pricePerOneKItems = latestPricingInfo.pricePerUnitUsd * 1000;
+					const { pricePerUnitUsd, pricePerUnitTier } = currentPricingInfo;
+					const tierLabel = pricePerUnitTier ? ` (${pricePerUnitTier} tier)` : '';
+					const priceLabel =
+						typeof pricePerUnitUsd === 'number'
+							? `$${(pricePerUnitUsd * 1000).toFixed(2)} / 1,000 results${tierLabel}`
+							: 'N/A';
 
-					message.push(
-						`${chalk.yellow('Pricing information:')} ${chalk.bgGray(`$${pricePerOneKItems.toFixed(2)} / 1,000 results`)}`,
-					);
+					message.push(`${chalk.yellow('Pricing information:')} ${chalk.bgGray(priceLabel)}`);
 
 					break;
 				}
 				case 'PAY_PER_EVENT': {
 					message.push(`${chalk.yellow('Pricing information:')} ${chalk.bgGray('Pay per event')}`);
 
-					const events = Object.values(latestPricingInfo.pricingPerEvent?.actorChargeEvents ?? {});
+					const events = Object.values(currentPricingInfo.pricingPerEvent?.actorChargeEvents ?? {});
 
-					for (const eventInfo of events as ChargeEventShape[]) {
-						const flat = eventInfo.eventPriceUsd;
-						const tiered = eventInfo.eventTieredPricingUsd;
-						let priceLabel: string;
-						if (typeof flat === 'number') {
-							priceLabel = formatEventPrice(flat);
-						} else if (tiered && Object.keys(tiered).length > 0) {
-							const minPrice = Math.min(...Object.values(tiered).map((t) => t.tieredEventPriceUsd));
-							priceLabel = `from ${formatEventPrice(minPrice)} (tiered)`;
-						} else {
-							priceLabel = 'N/A';
+					for (const eventInfo of events) {
+						const { eventPriceUsd, eventPriceTier } = eventInfo;
+						let priceLabel = 'N/A';
+
+						if (typeof eventPriceUsd === 'number') {
+							priceLabel = formatEventPrice(eventPriceUsd);
+
+							if (eventPriceTier) {
+								priceLabel += ` (${eventPriceTier} tier)`;
+							}
 						}
+
 						payPerEventTable.pushRow({
 							[eventTitleColumn]: eventInfo.eventTitle,
 							[eventPriceUsdColumn]: chalk.bold(priceLabel),
@@ -278,8 +287,8 @@ export class ActorsInfoCommand extends ApifyCommand<typeof ActorsInfoCommand> {
 				}
 
 				default: {
-					// Runtime fallback for pricing models the SDK union doesn't know about yet.
-					const unknownModel = (latestPricingInfo as { pricingModel: string }).pricingModel;
+					// Runtime fallback for pricing models this command doesn't know about yet.
+					const unknownModel = currentPricingInfo.pricingModel;
 					message.push(
 						`${chalk.yellow('Pricing information:')} ${chalk.bgGray(`Unknown pricing model (${chalk.yellow(unknownModel)})`)}`,
 					);

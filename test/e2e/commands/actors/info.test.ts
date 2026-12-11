@@ -60,4 +60,17 @@ describe('[e2e][api] actors info', () => {
 		expect(result.stdout).toContain('Pricing information');
 		expect(result.stdout).toContain('Pay per event');
 	});
+
+	it("reports the caller's price in currentPricingInfo (--json)", async () => {
+		const result = await runCli('apify', ['actors', 'info', 'compass/crawler-google-places', '--json'], {
+			env: authEnv,
+		});
+
+		expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
+		const { currentPricingInfo } = JSON.parse(result.stdout);
+		expect(currentPricingInfo.userTier).toEqual(expect.any(String));
+
+		const events = Object.values<{ eventPriceUsd?: number }>(currentPricingInfo.pricingPerEvent.actorChargeEvents);
+		expect(events.every((event) => typeof event.eventPriceUsd === 'number')).toBe(true);
+	});
 });
