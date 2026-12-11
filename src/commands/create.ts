@@ -217,7 +217,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 		// Start fetching manifest immediately to prevent
 		// annoying delays that sometimes happen on CLI startup.
 		const manifestPromise = fetchManifest().catch((err) => {
-			return new Error(`Could not fetch template list from server. Cause: ${err?.message}`);
+			return new Error(`Could not fetch template list from server. Cause: ${err?.message}`, { cause: err });
 		});
 
 		actorName = await ensureValidActorName(actorName);

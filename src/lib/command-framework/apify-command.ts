@@ -1,7 +1,9 @@
 /* eslint-disable max-classes-per-file */
 
+import { appendFileSync } from 'node:fs';
 import process from 'node:process';
 import type { parseArgs, ParseArgsConfig, ParseArgsOptionDescriptor } from 'node:util';
+import { inspect } from 'node:util';
 
 import type { Awaitable } from '@crawlee/types';
 import chalk from 'chalk';
@@ -421,6 +423,18 @@ export abstract class ApifyCommand<T extends typeof BuiltApifyCommand = typeof B
 
 			await this.run();
 		} catch (err: any) {
+			// DEBUG ONLY, do not merge: vitest `silent` and console spies hide this error in CI.
+			if (process.env.APIFY_CLI_DEBUG_ERROR_FILE) {
+				try {
+					appendFileSync(
+						process.env.APIFY_CLI_DEBUG_ERROR_FILE,
+						`[${new Date().toISOString()}] command=${this.commandString} cwd=${process.cwd()}\n${inspect(err, { depth: 6 })}\n\n`,
+					);
+				} catch {
+					// ignore
+				}
+			}
+
 			error({ message: err.message });
 			process.exitCode ||= 1;
 		} finally {
