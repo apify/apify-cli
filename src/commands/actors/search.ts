@@ -94,22 +94,24 @@ export class ActorsSearchCommand extends ApifyCommand<typeof ActorsSearchCommand
 
 	async run() {
 		const { query } = this.args;
-		const { json, sortBy, category, username, pricingModel, limit, offset } = this.flags;
+		const { json, category, username, pricingModel, limit, offset } = this.flags;
 
 		const client = createApifyClient(getAnonymousApifyClientOptions());
 
 		let result;
 
 		try {
-			result = await client.store().list({
-				search: query,
-				sortBy,
-				category,
-				username,
-				pricingModel,
-				limit,
-				offset,
-			});
+			const filters = { category, username, pricingModel };
+
+			if (query) {
+				// The API ignores offset for a search and reports total as the number of returned Actors.
+				const page = await client.store().search({ search: query, limit, ...filters });
+				const count = page.items.length;
+
+				result = { total: count, offset: 0, limit: page.limit, count, desc: false, items: page.items };
+			} else {
+				result = await client.store().list({ limit, offset, ...filters });
+			}
 		} catch (err) {
 			process.exitCode = CommandExitCodes.RunFailed;
 			error({
