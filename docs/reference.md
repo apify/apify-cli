@@ -381,11 +381,11 @@ These commands help you develop Actors locally. Use them to create new Actor pro
 DESCRIPTION
   Creates an Actor project from a template in a new directory. The command 
   automatically initializes a git repository in the newly created Actor 
-  directory.
+  directory, unless it's inside an existing Git repository.
 
 USAGE
   $ apify create [actorName] [--auto-build on|off]
-                 [--git-repo <value>] [--json]
+                 [--git-repo <value>] [--into <value>] [--json]
                  [-l javascript|js|typescript|ts|python|py]
                  [--omit-optional-deps] [--profile <value>]
                  [--skip-dependency-install] [--skip-git-init]
@@ -410,6 +410,10 @@ FLAGS
                                  is asked for when you have more than one. List
                                  yours with "apify api integrations/git". Only used
                                  when --source is a Git provider.
+      --into=<value>             Folder to create the
+                                 Actor directory in, instead of the current
+                                 directory. It's relative to the current directory
+                                 or absolute, and it's created if it doesn't exist.
       --json                     Format the command
                                  output as JSON.
   -l, --language=<option>        Filter templates by

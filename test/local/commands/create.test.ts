@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 import { KEY_VALUE_STORE_KEYS } from '@apify/consts';
 
@@ -10,19 +12,27 @@ import { useConsoleSpy } from '../../__setup__/hooks/useConsoleSpy.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
 
 const actName = 'create-my-actor';
-const { beforeAllCalls, afterAllCalls, joinPath, joinCwdPath, toggleCwdBetweenFullAndParentPath, tmpPath } =
-	useTempPath(actName, {
-		create: true,
-		remove: true,
-		cwd: true,
-		cwdParent: true,
-	});
+const { beforeAllCalls, afterAllCalls, joinPath, toggleCwdBetweenFullAndParentPath, tmpPath } = useTempPath(actName, {
+	create: true,
+	remove: true,
+	cwd: true,
+	cwdParent: true,
+});
 
 const { lastErrorMessage, logMessages } = useConsoleSpy();
 
 const { CreateCommand } = await import('../../../src/commands/create.js');
 
 describe('apify create', () => {
+	// The temp folders live in this repository's checkout, which git would otherwise find above them.
+	beforeAll(() => {
+		vitest.stubEnv('GIT_CEILING_DIRECTORIES', dirname(dirname(tmpPath)));
+	});
+
+	afterAll(() => {
+		vitest.unstubAllEnvs();
+	});
+
 	beforeEach(async () => {
 		await beforeAllCalls();
 	});
@@ -314,8 +324,10 @@ describe('apify create', () => {
 	it('should skip git initialization when run from within an existing git repository', async () => {
 		const ACT_TEMPLATE = 'project_empty';
 
-		// Create a .git folder in the parent directory (cwd) to simulate being inside a git repository
-		await mkdir(joinCwdPath('.git'), { recursive: true });
+		// A repository in the temp folder, not in the folder the other test files share, which they'd then be inside
+		await mkdir(tmpPath, { recursive: true });
+		execFileSync('git', ['init'], { cwd: tmpPath, stdio: 'ignore' });
+		toggleCwdBetweenFullAndParentPath();
 
 		await testRunCommand(CreateCommand, {
 			args_actorName: actName,
@@ -323,13 +335,8 @@ describe('apify create', () => {
 			flags_skipDependencyInstall: true,
 		});
 
-		toggleCwdBetweenFullAndParentPath();
-
 		// Check that .git directory does not exist in the newly created actor directory
-		expect(existsSync(joinCwdPath('.git'))).toBeFalsy();
-
-		// Cleanup
-		toggleCwdBetweenFullAndParentPath();
-		await rm(joinCwdPath('.git'), { recursive: true });
+		expect(existsSync(joinPath(actName, LOCAL_CONFIG_PATH))).toBeTruthy();
+		expect(existsSync(joinPath(actName, '.git'))).toBeFalsy();
 	});
 });
