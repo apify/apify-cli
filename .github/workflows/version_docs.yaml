@@ -58,7 +58,7 @@ jobs:
                   include-hidden-files: true
                   retention-days: 1
 
-    # The service account token is only used in a job that does not run the docs toolchain.
+    # The Open Source Release Bot token is only used in a job that does not run the docs toolchain.
     commit_versioned_docs:
         name: Commit versioned docs
         needs: version_docs
@@ -66,6 +66,10 @@ jobs:
         environment:
             name: npm
             deployment: false
+        permissions:
+            contents: read
+            # For the Open Source Release Bot token; a calling workflow must grant it too.
+            id-token: write
 
         steps:
             - name: Checkout repository
@@ -90,10 +94,18 @@ jobs:
                   name: versioned-docs
                   path: website
 
+            - name: Get Open Source Release Bot token
+              id: app-token
+              uses: apify/actions/get-github-app-token@v1.15.0
+              with:
+                  app: apify-open-source-release-bot
+                  permissions: |
+                      contents: write
+
             - name: Commit and push the version snapshot
               uses: apify/actions/signed-commit@v1.6.2
               with:
                   message: "docs: version docs for ${{ needs.version_docs.outputs.version }} [docs build]"
                   add: 'website/versioned_docs website/versioned_sidebars website/versions.json'
                   pull: '--rebase --autostash'
-                  github-token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  github-token: ${{ steps.app-token.outputs.token }}
