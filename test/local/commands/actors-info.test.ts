@@ -33,7 +33,9 @@ const fakeClient = ({
 	taggedBuilds,
 	defaultBuildResult,
 	defaultBuildError,
+	pricingInfos,
 }: {
+	pricingInfos?: object[];
 	taggedBuilds: object;
 	defaultBuildResult?: object;
 	defaultBuildError?: Error;
@@ -47,6 +49,8 @@ const fakeClient = ({
 				userId: 'userId',
 				taggedBuilds,
 				defaultRunOptions: { build: 'version-1' },
+				pricingInfos,
+				stats: {},
 			}),
 			defaultBuild: async () => {
 				if (defaultBuildError) throw defaultBuildError;
@@ -126,5 +130,102 @@ describe('apify actors info', () => {
 		expect(process.exitCode).toBe(1);
 		expect(logMessages.error.join('\n')).toContain('Internal error');
 		expect(logMessages.log.join('\n')).not.toContain('tagged');
+	});
+});
+
+const tiers = (free: number, gold: number) => ({
+	FREE: { tieredEventPriceUsd: free },
+	GOLD: { tieredEventPriceUsd: gold },
+});
+
+const payPerEvent = (startedAt: string, actorChargeEvents: object) => ({
+	pricingModel: 'PAY_PER_EVENT',
+	startedAt,
+	pricingPerEvent: { actorChargeEvents },
+});
+
+const currentPricing = payPerEvent('2020-01-01T00:00:00.000Z', {
+	place: { eventTitle: 'Scraped place', eventTieredPricingUsd: tiers(0.004, 0.0015) },
+	start: { eventTitle: 'Actor start', eventPriceUsd: 0.05 },
+});
+
+const scheduledPricing = payPerEvent('2999-01-01T00:00:00.000Z', {
+	place: { eventTitle: 'Scheduled place', eventPriceUsd: 9 },
+});
+
+describe('apify actors info pricing', () => {
+	const run = async ({ tier, json, pricingInfos }: { tier?: string; json?: boolean; pricingInfos: object[] }) => {
+		mockGetCurrentUserInfo.mockResolvedValue({
+			id: 'userId',
+			username: 'someone-else',
+			email: 'caller@example.com',
+			proxy: { password: 'proxy-secret' },
+			plan: tier ? { tier } : undefined,
+		});
+		mockGetLoggedClientOrThrow.mockResolvedValue(fakeClient({ taggedBuilds: {}, pricingInfos }));
+
+		await testRunCommand(ActorsInfoCommand, { args_actorId: 'someone-else/some-actor', flags_json: json });
+
+		expect(logMessages.error).toEqual([]);
+		return logMessages.log.join('\n');
+	};
+
+	it.each([
+		{ tier: 'FREE', price: '$0.004 (FREE tier)' },
+		{ tier: 'GOLD', price: '$0.0015 (GOLD tier)' },
+		{ tier: 'PLATINUM', price: '$0.004 (FREE tier)' },
+		{ tier: undefined, price: '$0.004 (FREE tier)' },
+	])("prints the price for a $tier caller, from the record that's in effect", async ({ tier, price }) => {
+		const output = await run({ tier, pricingInfos: [currentPricing, scheduledPricing] });
+
+		expect(output).toContain(price);
+		expect(output).toContain('$0.05');
+		expect(output).not.toContain('Scheduled place');
+	});
+
+	it("adds the caller's price to --json and leaves the history and account data alone", async () => {
+		const output = await run({ tier: 'GOLD', json: true, pricingInfos: [currentPricing, scheduledPricing] });
+		const { currentPricingInfo, pricingInfos } = JSON.parse(output);
+
+		expect(currentPricingInfo.userTier).toBe('GOLD');
+		expect(currentPricingInfo.pricingPerEvent.actorChargeEvents.place).toMatchObject({
+			eventPriceUsd: 0.0015,
+			eventPriceTier: 'GOLD',
+		});
+		expect(currentPricingInfo.pricingPerEvent.actorChargeEvents.start).not.toHaveProperty('eventPriceTier');
+		expect(pricingInfos).toEqual([currentPricing, scheduledPricing]);
+		expect(output).not.toContain('proxy-secret');
+		expect(output).not.toContain('caller@example.com');
+	});
+
+	it("prints the caller's tiered price per 1,000 results", async () => {
+		const output = await run({
+			tier: 'GOLD',
+			pricingInfos: [
+				{
+					pricingModel: 'PRICE_PER_DATASET_ITEM',
+					startedAt: '2020-01-01T00:00:00.000Z',
+					tieredPricing: { FREE: { tieredPricePerUnitUsd: 0.004 }, GOLD: { tieredPricePerUnitUsd: 0.002 } },
+				},
+			],
+		});
+
+		expect(output).toContain('$2.00 / 1,000 results (GOLD tier)');
+	});
+
+	it('prints N/A when a per-result record carries no price', async () => {
+		const output = await run({
+			tier: 'FREE',
+			pricingInfos: [{ pricingModel: 'PRICE_PER_DATASET_ITEM', startedAt: '2020-01-01T00:00:00.000Z' }],
+		});
+
+		expect(output).toContain('N/A');
+		expect(output).not.toContain('NaN');
+	});
+
+	it('reports pay for usage and no currentPricingInfo when no record has started', async () => {
+		const output = await run({ tier: 'FREE', json: true, pricingInfos: [scheduledPricing] });
+
+		expect(JSON.parse(output)).not.toHaveProperty('currentPricingInfo');
 	});
 });

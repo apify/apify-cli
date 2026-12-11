@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { Actor, ApifyClient, Build } from 'apify-client';
 
+import { getEffectivePricingInfo } from './actor-pricing.js';
 import { HTTP_METHODS } from './commands/http-request.js';
 import { resolveActorContext } from './commands/resolve-actor-context.js';
 import { success, warning } from './outputs.js';
@@ -46,26 +47,11 @@ export function isMultiTenant(actor: Pick<ServerActor, 'tenancy'>) {
 	return actor.tenancy === 'MULTI_TENANT';
 }
 
-/** The pricing record in effect now; the API returns past and scheduled records together. */
 export function getEffectivePricingModel(
 	pricingInfos: { pricingModel: string; startedAt: Date | string }[] | undefined,
 	now = Date.now(),
 ): string | undefined {
-	let effective: { pricingModel: string; startedAt: number } | undefined;
-
-	for (const info of pricingInfos ?? []) {
-		const startedAt = new Date(info.startedAt).getTime();
-
-		if (Number.isNaN(startedAt) || startedAt > now) {
-			continue;
-		}
-
-		if (!effective || startedAt > effective.startedAt) {
-			effective = { pricingModel: info.pricingModel, startedAt };
-		}
-	}
-
-	return effective?.pricingModel;
+	return getEffectivePricingInfo(pricingInfos, now)?.pricingModel;
 }
 
 /**
