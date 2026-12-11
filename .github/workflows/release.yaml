@@ -328,7 +328,7 @@ jobs:
             - name: Update Homebrew formula in apify/homebrew-tap repo
               run: |
                   PACKAGE_VERSION=`node -p "require('./package.json').version"`
-                  gh workflow run update_formula.yaml --repo apify/homebrew-tap --field package=apify-cli --field version=$PACKAGE_VERSION
+                  gh workflow run update_formula.yaml --repo apify/homebrew-tap --ref main --field package=apify-cli --field version=$PACKAGE_VERSION
               env:
                   GH_TOKEN: ${{ steps.app-token.outputs.token }}
 
