@@ -16,8 +16,8 @@ export class TaskPublishCommand extends ApifyCommand<typeof TaskPublishCommand> 
 
 	static override description =
 		'Publishes the task on its public landing page.\n' +
-		'The task must belong to a public Actor and have its public display configuration set up ' +
-		'on the task Publication tab in Apify Console. ' +
+		'The task must belong to a public Actor and have a title, a description, and its public page set up. ' +
+		'Set them with "apify task update" (--input-schema-fields and --dataset-view) or on the task Publication tab in Apify Console. ' +
 		'Requires write access to the task and to its Actor.';
 
 	static override examples = [
