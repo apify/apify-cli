@@ -26,7 +26,8 @@ export class TaskUpdateCommand extends ApifyCommand<typeof TaskUpdateCommand> {
 		'Updates a task. Only the settings you pass change, the rest keep their values.\n' +
 		"New input replaces the saved input, it isn't merged into it.\n" +
 		'To publish the task with "apify task publish", it needs a title, a description, ' +
-		'--input-schema-fields and --dataset-view.';
+		'--input-schema-fields and --dataset-view. ' +
+		'Changing the public task page requires write access to the Actor.';
 
 	static override examples = [
 		{

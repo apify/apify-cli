@@ -2133,7 +2133,8 @@ DESCRIPTION
   Creates a task for an Actor, with saved input and run options.
   You can also set up the public task page here, so the task can be published 
   with "apify task publish" (it needs --title, --description, 
-  --input-schema-fields and --dataset-view).
+  --input-schema-fields and --dataset-view). Setting up the public task page 
+  requires write access to the Actor.
 
 USAGE
   $ apify task create <taskName> [--actor <value>]
@@ -2242,7 +2243,8 @@ DESCRIPTION
   Updates a task. Only the settings you pass change, the rest keep their values.
   New input replaces the saved input, it isn't merged into it.
   To publish the task with "apify task publish", it needs a title, a 
-  description, --input-schema-fields and --dataset-view.
+  description, --input-schema-fields and --dataset-view. Changing the public 
+  task page requires write access to the Actor.
 
 USAGE
   $ apify task update <taskId> [-b <value>]

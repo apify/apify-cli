@@ -21,7 +21,8 @@ export class TaskCreateCommand extends ApifyCommand<typeof TaskCreateCommand> {
 	static override description =
 		'Creates a task for an Actor, with saved input and run options.\n' +
 		'You can also set up the public task page here, so the task can be published with "apify task publish" ' +
-		'(it needs --title, --description, --input-schema-fields and --dataset-view).';
+		'(it needs --title, --description, --input-schema-fields and --dataset-view). ' +
+		'Setting up the public task page requires write access to the Actor.';
 
 	static override examples = [
 		{
