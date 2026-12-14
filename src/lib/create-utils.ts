@@ -2,6 +2,7 @@ import { appendFile } from 'node:fs/promises';
 
 import { Separator } from '@inquirer/core';
 import axios from 'axios';
+import { satisfies, validRange } from 'semver';
 
 import type { Manifest, Template } from '@apify/actor-templates';
 
@@ -99,6 +100,33 @@ export function buildNextSteps(params: {
 	return steps;
 }
 
+/** Warns when the `node` on PATH, which `apify run` uses, is outside the template's `engines.node`. */
+export function checkNodeEngines(nodeVersion: string, enginesNode: unknown): string | null {
+	if (
+		typeof enginesNode !== 'string' ||
+		!validRange(enginesNode) ||
+		satisfies(nodeVersion, enginesNode, { includePrerelease: true })
+	) {
+		return null;
+	}
+
+	return (
+		`This template requires Node.js ${enginesNode}, but you're running ${nodeVersion}. ` +
+		'"apify run" will likely fail until you switch to a matching Node.js version.'
+	);
+}
+
+/** Warns when npm's script-approval gate skipped install scripts, which leaves those packages broken. */
+export function checkInstallScripts(npmOutput: string): string | null {
+	// npm renamed the warning and its commands between releases (allow-scripts, install-scripts); this phrase stayed.
+	if (!npmOutput.includes('not yet covered by allowScripts')) return null;
+
+	return (
+		"npm skipped install scripts that aren't approved yet, so the packages that need them may not work. " +
+		'Approve them with the npm command printed above, in the Actor directory.'
+	);
+}
+
 export function formatCreateSuccessMessage(params: {
 	actorName: string;
 	dependenciesInstalled: boolean;
@@ -108,6 +136,7 @@ export function formatCreateSuccessMessage(params: {
 	usesStandbyMode?: boolean;
 	/** Set once the Actor is wired to a Git remote, which changes how it gets deployed. */
 	gitRemote?: { remoteUrl: string; actorId: string; automaticBuilds: AutomaticBuilds } | null;
+	hasWarnings?: boolean;
 }) {
 	const {
 		actorName,
@@ -117,9 +146,12 @@ export function formatCreateSuccessMessage(params: {
 		installCommandSuggestion,
 		usesStandbyMode,
 		gitRemote,
+		hasWarnings,
 	} = params;
 
-	let message = `✅ Actor '${actorName}' created successfully!`;
+	let message = hasWarnings
+		? `⚠️ Actor '${actorName}' created, but it may not run until you resolve the warnings above.`
+		: `✅ Actor '${actorName}' created successfully!`;
 
 	const nextSteps = buildNextSteps({ actorName, dependenciesInstalled, installCommandSuggestion, usesStandbyMode });
 	message += `\n\nNext steps:\n\n${nextSteps.join('\n')}`;
