@@ -3,7 +3,10 @@ import type { ApifyClient } from 'apify-client';
 import { TaskCreateCommand } from '../../../src/commands/task/create.js';
 import { TaskInfoCommand } from '../../../src/commands/task/info.js';
 import { TaskLsCommand } from '../../../src/commands/task/ls.js';
+import { TaskPublishCommand } from '../../../src/commands/task/publish.js';
 import { TaskRmCommand } from '../../../src/commands/task/rm.js';
+import { TaskRunCommand } from '../../../src/commands/task/run.js';
+import { TaskUnpublishCommand } from '../../../src/commands/task/unpublish.js';
 import { TaskUpdateCommand } from '../../../src/commands/task/update.js';
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
 import { readStdin } from '../../../src/lib/commands/read-stdin.js';
@@ -67,6 +70,9 @@ function fakeClient({
 		update: [] as { id: string; data: Record<string, unknown> }[],
 		delete: [] as string[],
 		list: [] as Record<string, unknown>[],
+		publish: [] as string[],
+		unpublish: [] as string[],
+		start: [] as string[],
 	};
 
 	const findTask = (idOrName: string) =>
@@ -83,6 +89,18 @@ function fakeClient({
 			delete: async () => {
 				if (failWith) throw failWith;
 				calls.delete.push(idOrName);
+			},
+			publish: async () => {
+				calls.publish.push(idOrName);
+				return findTask(idOrName);
+			},
+			unpublish: async () => {
+				calls.unpublish.push(idOrName);
+				return findTask(idOrName);
+			},
+			start: async () => {
+				calls.start.push(idOrName);
+				throw new FakeApiError('Not expected in these tests');
 			},
 		}),
 		tasks: () => ({
@@ -444,5 +462,43 @@ describe('apify task rm', () => {
 
 		expect(stderr()).toContain('Failed to delete task');
 		expect(process.exitCode).toBe(1);
+	});
+});
+
+describe('apify task run, publish and unpublish', () => {
+	it('publishes a task given by its ID', async () => {
+		const calls = fakeClient();
+
+		await testRunCommand(TaskPublishCommand, { args_taskId: TASK_ID });
+
+		expect(calls.publish).toEqual([TASK_ID]);
+		expect(stdout()).toContain('has been published');
+	});
+
+	it('unpublishes a task given by its name', async () => {
+		const calls = fakeClient();
+
+		await testRunCommand(TaskUnpublishCommand, { args_taskId: 'my-task' });
+
+		expect(calls.unpublish).toEqual([TASK_ID]);
+	});
+
+	it('fails to publish a task that does not exist', async () => {
+		const calls = fakeClient();
+
+		await testRunCommand(TaskPublishCommand, { args_taskId: 'missing-task' });
+
+		expect(calls.publish).toEqual([]);
+		expect(process.exitCode).toBe(CommandExitCodes.NotFound);
+	});
+
+	it('fails to run a task that does not exist', async () => {
+		const calls = fakeClient();
+
+		await testRunCommand(TaskRunCommand, { args_taskId: 'missing-task' });
+
+		expect(calls.start).toEqual([]);
+		expect(stderr()).toContain("Cannot find Task with name or ID 'missing-task'");
+		expect(process.exitCode).toBe(CommandExitCodes.NotFound);
 	});
 });

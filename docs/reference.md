@@ -2364,7 +2364,7 @@ USAGE
   $ apify task publish <taskId> [--profile <value>]
 
 ARGUMENTS
-  taskId  Name of the task to publish. For example, "my-task" or
+  taskId  Name or ID of the task to publish. For example, "my-task" or
           "username/my-task".
 
 FLAGS
@@ -2384,7 +2384,7 @@ USAGE
   $ apify task unpublish <taskId> [--profile <value>]
 
 ARGUMENTS
-  taskId  Name of the task to unpublish. For example, "my-task" or
+  taskId  Name or ID of the task to unpublish. For example, "my-task" or
           "username/my-task".
 
 FLAGS

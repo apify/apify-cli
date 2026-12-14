@@ -1,10 +1,11 @@
-import type { Run, ApifyClient, TaskStartOptions } from 'apify-client';
+import type { Run, TaskStartOptions } from 'apify-client';
 
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { runActorOrTaskOnCloud, SharedRunOnCloudFlags } from '../../lib/commands/run-on-cloud.js';
 import { finalizeRun } from '../../lib/commands/run-result.js';
-import { getCurrentUserInfo, getLoggedClientOrThrow } from '../../lib/utils.js';
+import { getTaskFullName, resolveTaskOrReportMissing } from '../../lib/commands/tasks.js';
+import { getLoggedClientOrThrow } from '../../lib/utils.js';
 
 export class TaskRunCommand extends ApifyCommand<typeof TaskRunCommand> {
 	static override name = 'run' as const;
@@ -41,10 +42,12 @@ export class TaskRunCommand extends ApifyCommand<typeof TaskRunCommand> {
 
 	async run() {
 		const apifyClient = await getLoggedClientOrThrow();
-		const userInfo = await getCurrentUserInfo();
-		const usernameOrId = userInfo.username || (userInfo.id as string);
 
-		const { id: taskId, userFriendlyId, title } = await this.resolveTaskId(apifyClient, usernameOrId);
+		const task = await resolveTaskOrReportMissing(apifyClient, this.args.taskId);
+
+		if (!task) {
+			return;
+		}
 
 		const runOpts: TaskStartOptions = {
 			waitForFinish: 2, // NOTE: We need to wait some time to Apify open stream and we can create connection
@@ -66,9 +69,9 @@ export class TaskRunCommand extends ApifyCommand<typeof TaskRunCommand> {
 
 		const iterator = runActorOrTaskOnCloud(apifyClient, {
 			actorOrTaskData: {
-				id: taskId,
-				userFriendlyId,
-				title,
+				id: task.id,
+				userFriendlyId: getTaskFullName(task),
+				title: task.title ?? undefined,
 			},
 			runOptions: runOpts,
 			type: 'Task',
@@ -82,42 +85,5 @@ export class TaskRunCommand extends ApifyCommand<typeof TaskRunCommand> {
 		}
 
 		await finalizeRun({ apifyClient, run, operation: 'task-run', json: this.flags.json });
-	}
-
-	private async resolveTaskId(client: ApifyClient, usernameOrId: string) {
-		const { taskId } = this.args;
-
-		// Full ID
-		if (taskId?.includes('/')) {
-			const task = await client.task(taskId).get();
-			if (!task) {
-				throw new Error(`Cannot find Task with ID '${taskId}' in your account.`);
-			}
-
-			return {
-				id: task.id,
-				userFriendlyId: `${usernameOrId}/${task.name}`,
-				title: task.title ?? undefined,
-				task,
-			};
-		}
-
-		// Try fetching task directly by name
-		if (taskId) {
-			const task = await client.task(`${usernameOrId}/${taskId.toLowerCase()}`).get();
-
-			if (!task) {
-				throw new Error(`Cannot find Task with name '${taskId}' in your account.`);
-			}
-
-			return {
-				id: task.id,
-				userFriendlyId: `${usernameOrId}/${task.name}`,
-				title: task.title ?? undefined,
-				task,
-			};
-		}
-
-		throw new Error('Please provide a valid Task ID or name.');
 	}
 }

@@ -5,9 +5,10 @@ import chalk from 'chalk';
 
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
+import { resolveTaskOrReportMissing } from '../../lib/commands/tasks.js';
 import { CommandExitCodes } from '../../lib/consts.js';
 import { error, success } from '../../lib/outputs.js';
-import { getCurrentUserInfo, getLoggedClientOrThrow } from '../../lib/utils.js';
+import { getLoggedClientOrThrow } from '../../lib/utils.js';
 
 export class TaskUnpublishCommand extends ApifyCommand<typeof TaskUnpublishCommand> {
 	static override name = 'unpublish' as const;
@@ -35,28 +36,21 @@ export class TaskUnpublishCommand extends ApifyCommand<typeof TaskUnpublishComma
 	static override args = {
 		taskId: Args.string({
 			required: true,
-			description: 'Name of the task to unpublish. For example, "my-task" or "username/my-task".',
+			description: 'Name or ID of the task to unpublish. For example, "my-task" or "username/my-task".',
 		}),
 	};
 
 	async run() {
 		const apifyClient = await getLoggedClientOrThrow();
-		const userInfo = await getCurrentUserInfo();
-		const usernameOrId = userInfo.username || (userInfo.id as string);
 
-		const { taskId } = this.args;
-		const idOrName = taskId.includes('/') ? taskId : `${usernameOrId}/${taskId.toLowerCase()}`;
-		const taskClient = apifyClient.task(idOrName);
+		const task = await resolveTaskOrReportMissing(apifyClient, this.args.taskId);
 
-		const task = await taskClient.get();
 		if (!task) {
-			error({ message: `Cannot find Task with name '${taskId}' in your account.` });
-			process.exitCode = CommandExitCodes.NotFound;
 			return;
 		}
 
 		try {
-			await taskClient.unpublish();
+			await apifyClient.task(task.id).unpublish();
 
 			success({
 				message: `Task ${chalk.yellow(task.name)} has been unpublished.`,
