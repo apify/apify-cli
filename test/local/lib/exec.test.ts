@@ -35,3 +35,16 @@ describe('keepStdoutClean', () => {
 		expect(stdoutChunks.join('')).not.toContain('marker-from-child');
 	});
 });
+
+describe('execWithLog', () => {
+	// Callers read the output to spot problems the exit code doesn't show, like npm's script-approval warning.
+	it("returns the child's output", async () => {
+		const { stdout, stderr } = await execWithLog({
+			cmd: process.execPath,
+			args: ['-e', "console.log('out-marker'); console.error('err-marker')"],
+		});
+
+		expect(stdout).toContain('out-marker');
+		expect(stderr).toContain('err-marker');
+	});
+});
