@@ -2,11 +2,10 @@ import process from 'node:process';
 import { pipeline } from 'node:stream/promises';
 
 import type { ApifyClientOptions } from 'apify-client';
-import { ApifyClient } from 'apify-client';
 
 import { ACTOR_ENV_VARS, APIFY_ENV_VARS, KEY_VALUE_STORE_KEYS, LOCAL_ACTOR_ENV_VARS } from '@apify/consts';
 
-import { describeAuthFailure, getApifyClientOptionsForToken, resolveAuth } from './auth.js';
+import { createApifyClient, describeAuthFailure, getApifyClientOptionsForToken, resolveAuth } from './auth.js';
 import { deleteLocalRecord, outputLocalRecord, pushLocalItems, setLocalRecord } from './local-storage.js';
 
 export const APIFY_STORAGE_TYPES = {
@@ -28,7 +27,7 @@ export const getApifyStorageClient = async (options: ApifyClientOptions = {}) =>
 		throw new Error(describeAuthFailure(auth));
 	}
 
-	return new ApifyClient({
+	return createApifyClient({
 		...getApifyClientOptionsForToken(auth.token),
 		...options,
 	});
