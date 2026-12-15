@@ -53,7 +53,7 @@ describe('[javascript] works with invalid main but start script', () => {
 
 		await writeFile(pkgJsonPath, JSON.stringify(pkgJsonObj, null, '\t'));
 
-		outputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT.json');
+		outputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT');
 	});
 
 	afterAll(async () => {
@@ -63,7 +63,6 @@ describe('[javascript] works with invalid main but start script', () => {
 	it('should work', async () => {
 		await testRunCommand(RunCommand, {});
 
-		const output = JSON.parse(await readFile(outputPath, 'utf8'));
-		expect(output).toBe('worked');
+		expect(await readFile(outputPath, 'utf8')).toBe('worked');
 	});
 });

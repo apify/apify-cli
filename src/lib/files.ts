@@ -1,6 +1,8 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
+
+import { cryptoRandomObjectId } from '@apify/utilities';
 
 export const updateLocalJson = async (
 	jsonFilePath: string,
@@ -69,6 +71,21 @@ export function ensureApifyDirectory(file: string) {
 	const path = dirname(file);
 
 	mkdirSync(path, { recursive: true });
+}
+
+/** Temp file then rename: two CLI processes can run at once, and a reader must never see a torn file. */
+export function atomicWriteJson(path: string, data: unknown) {
+	ensureApifyDirectory(path);
+
+	const tempPath = `${path}.tmp-${cryptoRandomObjectId(8)}`;
+
+	try {
+		writeFileSync(tempPath, JSON.stringify(data, null, '\t'), { mode: 0o600 });
+		renameSync(tempPath, path);
+	} catch (err) {
+		rmSync(tempPath, { force: true });
+		throw err;
+	}
 }
 
 export const sumFilesSizeInBytes = async (pathToFiles: string[], cwd: string) => {

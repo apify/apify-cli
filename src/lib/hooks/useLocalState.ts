@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { STATE_FILE_PATH } from '../consts.js';
+import { atomicWriteJson } from '../files.js';
 import { cliDebugPrint } from '../utils/cliDebugPrint.js';
 
 type LocalState = LocalStateV0 | LocalStateV1;
@@ -90,10 +90,5 @@ export function updateLocalState(state: LatestState, updater: StateUpdater) {
 	const stateClone = { ...state };
 	updater(stateClone);
 
-	const filePath = STATE_FILE_PATH();
-	const dirPath = dirname(filePath);
-
-	mkdirSync(dirPath, { recursive: true });
-
-	writeFileSync(STATE_FILE_PATH(), JSON.stringify(stateClone, null, '\t'));
+	atomicWriteJson(STATE_FILE_PATH(), stateClone);
 }

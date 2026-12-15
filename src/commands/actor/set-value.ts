@@ -1,7 +1,8 @@
-import { APIFY_STORAGE_TYPES, getApifyStorageClient, getDefaultStorageId } from '../../lib/actor.js';
+import { deleteRecordFromDefaultStore, setRecordInDefaultStore } from '../../lib/actor.js';
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { Flags } from '../../lib/command-framework/flags.js';
+import { readStdin } from '../../lib/commands/read-stdin.js';
 
 export class ActorSetValueCommand extends ApifyCommand<typeof ActorSetValueCommand> {
 	static override name = 'set-value' as const;
@@ -57,8 +58,6 @@ export class ActorSetValueCommand extends ApifyCommand<typeof ActorSetValueComma
 
 		// NOTE: If user pass value as argument and data on stdin same time. We use the value from argument.
 		const recordValue = value || process.stdin;
-		const apifyClient = await getApifyStorageClient();
-		const storeClient = apifyClient.keyValueStore(getDefaultStorageId(APIFY_STORAGE_TYPES.KEY_VALUE_STORE));
 
 		if (
 			recordValue === undefined ||
@@ -67,9 +66,11 @@ export class ActorSetValueCommand extends ApifyCommand<typeof ActorSetValueComma
 			recordValue === 'null' ||
 			recordValue === 'undefined'
 		) {
-			await storeClient.deleteRecord(key);
+			await deleteRecordFromDefaultStore(key);
 		} else {
-			await storeClient.setRecord({ key, value: recordValue, contentType });
+			const data = typeof recordValue === 'string' ? recordValue : await readStdin();
+			if (data === undefined) await deleteRecordFromDefaultStore(key);
+			else await setRecordInDefaultStore(key, data, contentType);
 		}
 	}
 }

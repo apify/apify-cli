@@ -52,7 +52,7 @@ describe('[javascript] spaces in path to actor', () => {
 
 		await writeFile(joinCwdPath('spaced test', 'main.js'), mainFile);
 
-		outputPath = joinCwdPath(getLocalKeyValueStorePath(), 'OUTPUT.json');
+		outputPath = joinCwdPath(getLocalKeyValueStorePath(), 'OUTPUT');
 	});
 
 	afterAll(async () => {
@@ -62,7 +62,6 @@ describe('[javascript] spaces in path to actor', () => {
 	it('should work', async () => {
 		await testRunCommand(RunCommand, {});
 
-		const output = JSON.parse(await readFile(outputPath, 'utf8'));
-		expect(output).toBe('worked');
+		expect(await readFile(outputPath, 'utf8')).toBe('worked');
 	});
 });

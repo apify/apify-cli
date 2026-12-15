@@ -22,7 +22,6 @@ export const EMPTY_LOCAL_CONFIG = {
 	name: null,
 	version: '0.0',
 	buildTag: 'latest',
-	environmentVariables: {},
 };
 
 export const CHECK_VERSION_EVERY_MILLIS = 24 * 60 * 60 * 1000; // Once a day
@@ -40,6 +39,10 @@ export const RENTAL_SUNSET_NOTICE_UNTIL = Date.UTC(2026, 9, 1); // 2026-10-01
 // Signals representing user-initiated interruption that long-running commands
 // should react to (aborting platform jobs, forwarding to local subprocesses).
 export const INTERRUPT_SIGNALS: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+// Completes a sentence such as "Please report this issue: ...". Issues get a reply, `apify feedback` doesn't.
+export const REPORT_PROBLEM_INSTRUCTION =
+	'run `apify feedback "<what happened>"`, or open an issue at https://github.com/apify/apify-cli/issues/new if you want a reply';
 
 export const GLOBAL_CONFIGS_FOLDER = () => {
 	const base = join(homedir(), '.apify');

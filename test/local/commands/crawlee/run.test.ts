@@ -53,7 +53,7 @@ describe('apify run', () => {
 		await writeFile(joinPath('.actor', 'input_schema.json'), await readFile(defaultsInputSchemaPath, 'utf8'));
 
 		inputPath = joinPath(getLocalKeyValueStorePath(), 'INPUT.json');
-		outputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT.json');
+		outputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT');
 	}, TEST_TIMEOUT);
 
 	afterAll(async () => {
