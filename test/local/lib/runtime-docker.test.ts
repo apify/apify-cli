@@ -35,7 +35,7 @@ describe('runtime/docker', () => {
 	});
 
 	describe('isOfficialActorRuntimeImage()', () => {
-		it("only matches Apify's own repository, under any tag, digest or Docker Hub prefix", () => {
+		it("only matches Apify's own repository, under any tag, digest, or Docker Hub prefix", () => {
 			expect(isOfficialActorRuntimeImage(DEFAULT_ACTOR_RUNTIME_IMAGE)).toBe(true);
 			expect(isOfficialActorRuntimeImage('apify/actor-runtime')).toBe(true);
 			expect(isOfficialActorRuntimeImage('apify/actor-runtime@sha256:abc')).toBe(true);
