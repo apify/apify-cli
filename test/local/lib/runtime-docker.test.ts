@@ -61,7 +61,7 @@ describe('runtime/docker', () => {
 		it('links the release notes of a freshly installed release', () => {
 			expect(runtimeVersionLines(undefined, 'v0.1.5')).toEqual([
 				'Actor runtime version: v0.1.5',
-				'  Release notes: https://github.com/apify/actor-runtime/releases/tag/v0.1.5',
+				'  Release notes: https://github.com/apify/actor-runtime/releases',
 			]);
 		});
 

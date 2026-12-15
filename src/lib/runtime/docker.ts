@@ -188,7 +188,7 @@ export function runtimeVersionLines(before: string | undefined, after: string | 
 	if (!isReleaseVersion(after)) return [];
 	if (before === after) return [`Actor runtime version: ${after} (already up to date)`];
 	if (!isReleaseVersion(before)) {
-		return [`Actor runtime version: ${after}`, `  Release notes: ${ACTOR_RUNTIME_RELEASES_URL}/tag/${after}`];
+		return [`Actor runtime version: ${after}`, `  Release notes: ${ACTOR_RUNTIME_RELEASES_URL}`];
 	}
 	return [`Actor runtime version: ${before} -> ${after}`, `  See what changed: ${ACTOR_RUNTIME_RELEASES_URL}`];
 }
