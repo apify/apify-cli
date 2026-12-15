@@ -1,5 +1,10 @@
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
-import { ACTOR_RUNTIME_API_URL, ACTOR_RUNTIME_GUIDE_URL, RUNTIME_EXPERIMENTAL_NOTE } from '../../lib/runtime/docker.js';
+import {
+	ACTOR_RUNTIME_API_URL,
+	ACTOR_RUNTIME_GUIDE_URL,
+	ACTOR_RUNTIME_RELEASES_URL,
+	RUNTIME_EXPERIMENTAL_NOTE,
+} from '../../lib/runtime/docker.js';
 import { RuntimeConnectCommand } from './connect.js';
 import { RuntimeDisconnectCommand } from './disconnect.js';
 import { RuntimeInstallCommand } from './install.js';
@@ -38,6 +43,8 @@ export class RuntimeIndexCommand extends ApifyCommand<typeof RuntimeIndexCommand
 	];
 
 	static override docsUrl = 'https://docs.apify.com/cli/docs/reference#apify-runtime';
+
+	static override relatedUrls = [ACTOR_RUNTIME_RELEASES_URL];
 
 	static override subcommands = [
 		RuntimeInstallCommand,

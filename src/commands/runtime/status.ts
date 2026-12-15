@@ -73,6 +73,7 @@ export class RuntimeStatusCommand extends ApifyCommand<typeof RuntimeStatusComma
 				engine,
 				container: engine ? ACTOR_RUNTIME_CONTAINER_NAME : undefined,
 				image: container?.image ?? (engine ? undefined : installedActorRuntimeImage()),
+				version: container?.version,
 				status: container?.status,
 				startedAt: container?.startedAt,
 				dataDir: container?.dataDir,
@@ -99,6 +100,7 @@ export class RuntimeStatusCommand extends ApifyCommand<typeof RuntimeStatusComma
 				`Actor runtime: ${chalk.green(container?.status ?? 'running')} on ${engine} (container '${ACTOR_RUNTIME_CONTAINER_NAME}')`,
 				'',
 				`  Image:            ${container?.image ?? installedActorRuntimeImage()}`,
+				...(container?.version ? [`  Version:          ${container.version}`] : []),
 				`  Data directory:   ${container?.dataDir ?? 'unknown'}`,
 			);
 

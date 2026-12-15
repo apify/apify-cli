@@ -16,6 +16,8 @@ export const PODMAN_INSTALL_URL = 'https://podman.io/docs/installation';
 
 export const ACTOR_RUNTIME_GUIDE_URL = 'https://docs.apify.com/actors/development/test-and-debug/actor-runtime';
 
+export const ACTOR_RUNTIME_RELEASES_URL = 'https://github.com/apify/actor-runtime/releases';
+
 export const RUNTIME_EXPERIMENTAL_NOTE = 'NOTE: This command is experimental and might change in future releases.';
 
 export const ACTOR_RUNTIME_API_PORT = 3333;
@@ -150,6 +152,47 @@ export function isDigestPinned(image: string): boolean {
 	return image.includes('@');
 }
 
+const IMAGE_VERSION_LABEL = 'org.opencontainers.image.version';
+
+/** Only Apify's own image has a version label that maps to the runtime's releases; a custom image can label itself anything. */
+export function isOfficialActorRuntimeImage(image: string): boolean {
+	return /^(?:(?:index\.)?docker\.io\/)?apify\/actor-runtime(?:[:@]|$)/.test(image);
+}
+
+/** The version the official image was built as: a release tag like `v0.1.5`, or a branch name for other builds. */
+export function officialRuntimeVersion(
+	image: string | undefined,
+	labels: Record<string, string> | null | undefined,
+): string | undefined {
+	if (!image || !isOfficialActorRuntimeImage(image)) return undefined;
+	return labels?.[IMAGE_VERSION_LABEL]?.trim() || undefined;
+}
+
+export async function inspectRuntimeImageVersion(engine: ContainerEngine, image: string): Promise<string | undefined> {
+	if (!isOfficialActorRuntimeImage(image)) return undefined;
+	try {
+		const { stdout } = await execa(engine, ['image', 'inspect', image, '--format', '{{json .Config.Labels}}']);
+		return officialRuntimeVersion(image, JSON.parse(stdout) as Record<string, string> | null);
+	} catch {
+		return undefined;
+	}
+}
+
+const isReleaseVersion = (version: string | undefined): version is string => /^v\d+\.\d+\.\d+/.test(version ?? '');
+
+/**
+ * What to tell the user after a pull, given the version of the local copy before it and after it.
+ * Nothing for a build that isn't a release, since only releases have release notes.
+ */
+export function runtimeVersionLines(before: string | undefined, after: string | undefined): string[] {
+	if (!isReleaseVersion(after)) return [];
+	if (before === after) return [`Actor runtime version: ${after} (already up to date)`];
+	if (!isReleaseVersion(before)) {
+		return [`Actor runtime version: ${after}`, `  Release notes: ${ACTOR_RUNTIME_RELEASES_URL}/tag/${after}`];
+	}
+	return [`Actor runtime version: ${before} -> ${after}`, `  See what changed: ${ACTOR_RUNTIME_RELEASES_URL}`];
+}
+
 export async function imageExistsLocally(engine: ContainerEngine, image: string): Promise<boolean> {
 	try {
 		await execa(engine, ['image', 'inspect', image]);
@@ -200,6 +243,7 @@ export interface PublishedPort {
 export interface RuntimeContainerInfo {
 	engine: ContainerEngine;
 	image?: string;
+	version?: string;
 	status?: string;
 	startedAt?: string;
 	dataDir?: string;
@@ -209,7 +253,7 @@ export interface RuntimeContainerInfo {
 interface InspectedContainer {
 	Name?: string;
 	ImageName?: string;
-	Config?: { Image?: string };
+	Config?: { Image?: string; Labels?: Record<string, string> | null };
 	State?: { Status?: string; StartedAt?: string };
 	Mounts?: { Destination?: string; Source?: string }[];
 	NetworkSettings?: { Ports?: Record<string, { HostIp?: string; HostPort?: string }[] | null> };
@@ -246,10 +290,14 @@ export function parseRuntimeContainerInfo(engine: ContainerEngine, raw: string):
 
 	if (!container || typeof container !== 'object') return null;
 
+	// Docker reports the image under Config, Podman at the top level.
+	const image = container.Config?.Image ?? container.ImageName;
+
 	return {
 		engine,
-		// Docker reports the image under Config, Podman at the top level.
-		image: container.Config?.Image ?? container.ImageName,
+		image,
+		// A container inherits its image's labels, so this is the version actually running.
+		version: officialRuntimeVersion(image, container.Config?.Labels),
 		status: container.State?.Status,
 		startedAt: container.State?.StartedAt,
 		dataDir: container.Mounts?.find((mount) => mount.Destination === RUNTIME_DATA_PATH)?.Source,
