@@ -1,4 +1,4 @@
-import { readdirSync, type Stats, statSync } from 'node:fs';
+import { readdirSync, readFileSync, type Stats, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 
 import { ACTOR_SPECIFICATION_FOLDER } from './consts.js';
@@ -204,6 +204,16 @@ function isUploaded(filePath: string, { uploadRoot, uploadedFiles }: PathCheckSc
 	return uploadedFiles.has(uploadedPath) || [...uploadedFiles].some((file) => file.startsWith(`${uploadedPath}/`));
 }
 
+/** The first default Dockerfile, relative to `.actor/`, that push uploads. */
+function findDefaultDockerfile(scope: PathCheckScope): string | undefined {
+	return DEFAULT_DOCKERFILE_PATHS.find((candidate) => {
+		const candidatePath = resolve(scope.actorDir, ACTOR_SPECIFICATION_FOLDER, candidate);
+		const { sameCase, anyCase } = findEntry(candidatePath);
+		const name = sameCase ?? anyCase;
+		return name !== undefined && isUploaded(join(dirname(candidatePath), name), scope);
+	});
+}
+
 /**
  * Without `dockerfile`, the platform takes the first default Dockerfile among the uploaded files, else copies its
  * built-in one into the Docker context. A default that `.gitignore` or `.actorignore` drops never reaches the
@@ -213,12 +223,7 @@ function isUploaded(filePath: string, { uploadRoot, uploadedFiles }: PathCheckSc
  */
 function checkDefaultDockerfile(scope: PathCheckScope & { dockerContextRoot: string }): ActorPathProblem | undefined {
 	const { actorDir, dockerContextRoot } = scope;
-	const value = DEFAULT_DOCKERFILE_PATHS.find((candidate) => {
-		const candidatePath = resolve(actorDir, ACTOR_SPECIFICATION_FOLDER, candidate);
-		const { sameCase, anyCase } = findEntry(candidatePath);
-		const name = sameCase ?? anyCase;
-		return name !== undefined && isUploaded(join(dirname(candidatePath), name), scope);
-	});
+	const value = findDefaultDockerfile(scope);
 	if (value) {
 		const problem = checkPathField({ field: 'dockerfile', value, caseInsensitive: true }, scope);
 		return (
@@ -242,6 +247,15 @@ function checkDefaultDockerfile(scope: PathCheckScope & { dockerContextRoot: str
 	};
 }
 
+function toScope(options: ActorPathsOptions): PathCheckScope {
+	return {
+		actorDir: realPath(options.actorDir),
+		uploadRoot: realPath(options.uploadRoot),
+		uploadedFiles: new Set(options.uploadedFiles.map(toPosix)),
+		dockerContextRoot: options.dockerContextRoot,
+	};
+}
+
 /**
  * Applies the platform's rules to every file path in `actor.json` before anything is uploaded: relative to
  * `.actor/`, inside the upload root, an existing file, and one that push sends. A symlink counts by its own path,
@@ -251,12 +265,7 @@ export function checkActorPaths(options: ActorPathsOptions): ActorPathProblem[] 
 	// The Actor folder and the upload root are real paths, in their case on disk, as the Docker context resolver works
 	// from them, so a symlinked Actor folder does not count as an escape. A referenced path, like the Docker context the
 	// resolver returns, is judged as written below the real Actor folder, the way push lays out the upload.
-	const scope: PathCheckScope = {
-		actorDir: realPath(options.actorDir),
-		uploadRoot: realPath(options.uploadRoot),
-		uploadedFiles: new Set(options.uploadedFiles.map(toPosix)),
-		dockerContextRoot: options.dockerContextRoot,
-	};
+	const scope = toScope(options);
 	const pathFields = collectPathFields(options.config);
 	const problems = pathFields.flatMap((pathField) => checkPathField(pathField, scope) ?? []);
 
@@ -266,6 +275,28 @@ export function checkActorPaths(options: ActorPathsOptions): ActorPathProblem[] 
 		if (problem) problems.push(problem);
 	}
 	return problems;
+}
+
+/**
+ * The platform's built-in Dockerfile starts the Actor with `npm start`, which fails without a start script, unless
+ * there's a `server.js` for npm to fall back to. Returns the error message, or `undefined` when the Actor would start.
+ */
+export function checkStartScript(options: ActorPathsOptions): string | undefined {
+	const scope = toScope(options);
+	const { actorDir, dockerContextRoot } = scope;
+	if (options.config.dockerfile || findDefaultDockerfile(scope)) return undefined;
+	// checkActorPaths rejects the built-in Dockerfile in any other Docker context.
+	if (dockerContextRoot && relative(actorDir, dockerContextRoot) !== '') return undefined;
+	if (!isUploaded(join(actorDir, 'package.json'), scope) || isUploaded(join(actorDir, 'server.js'), scope)) {
+		return undefined;
+	}
+	try {
+		if (JSON.parse(readFileSync(join(actorDir, 'package.json'), 'utf-8')).scripts?.start) return undefined;
+	} catch {
+		// A broken package.json fails `npm install` in the build, which logs the error.
+		return undefined;
+	}
+	return 'package.json needs a "start" script, e.g. "scripts": { "start": "node src/main.js" }, to run on the Apify platform without a Dockerfile.';
 }
 
 const PROBLEM_HEADERS: Record<ActorPathSeverity, string> = {
