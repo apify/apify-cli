@@ -95,7 +95,6 @@ describe('[api] apify push', () => {
 			writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
 
 			const pushInstance = await testRunCommand(ActorsPushCommand, {
-				flags_noPrompt: true,
 				flags_force: true,
 			});
 
@@ -145,7 +144,6 @@ describe('[api] apify push', () => {
 
 			const pushInstance = await testRunCommand(ActorsPushCommand, {
 				args_actorId: testActor.id,
-				flags_noPrompt: true,
 				flags_force: true,
 			});
 
@@ -205,7 +203,7 @@ describe('[api] apify push', () => {
 			delete actorJson.environmentVariables;
 			writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
 
-			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_noPrompt: true });
+			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id });
 
 			testActor = (await testActorClient.get())!;
 			const testActorVersion = await testActorClient.version(actorJson.version).get();
@@ -301,7 +299,6 @@ describe('[api] apify push', () => {
 
 			await testRunCommand(ActorsPushCommand, {
 				args_actorId: testActor.id,
-				flags_noPrompt: true,
 				flags_force: true,
 				flags_applyEnvVarsToBuild: true,
 			});
@@ -310,7 +307,6 @@ describe('[api] apify push', () => {
 
 			await testRunCommand(ActorsPushCommand, {
 				args_actorId: testActor.id,
-				flags_noPrompt: true,
 				flags_force: true,
 			});
 
@@ -319,7 +315,6 @@ describe('[api] apify push', () => {
 			// false is what --no-apply-env-vars-to-build parses to
 			await testRunCommand(ActorsPushCommand, {
 				args_actorId: testActor.id,
-				flags_noPrompt: true,
 				flags_force: true,
 				flags_applyEnvVarsToBuild: false,
 			});
@@ -353,7 +348,6 @@ describe('[api] apify push', () => {
 
 				await testRunCommand(ActorsPushCommand, {
 					args_actorId: testActor.id,
-					flags_noPrompt: true,
 					flags_force: true,
 				});
 
@@ -366,7 +360,6 @@ describe('[api] apify push', () => {
 
 				await testRunCommand(ActorsPushCommand, {
 					args_actorId: testActor.id,
-					flags_noPrompt: true,
 					flags_force: true,
 				});
 
@@ -375,7 +368,6 @@ describe('[api] apify push', () => {
 				// the file still says false, but the flag must win
 				await testRunCommand(ActorsPushCommand, {
 					args_actorId: testActor.id,
-					flags_noPrompt: true,
 					flags_force: true,
 					flags_applyEnvVarsToBuild: true,
 				});
@@ -389,7 +381,6 @@ describe('[api] apify push', () => {
 
 				await testRunCommand(ActorsPushCommand, {
 					args_actorId: testActor.id,
-					flags_noPrompt: true,
 					flags_force: true,
 					flags_applyEnvVarsToBuild: false,
 				});
@@ -440,7 +431,7 @@ describe('[api] apify push', () => {
 			// Create large file to ensure Actor will be uploaded as zip
 			writeFileSync(joinPath('3mb-file.txt'), Buffer.alloc(1024 * 1024 * 3));
 
-			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_noPrompt: true });
+			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id });
 
 			// Remove the big file so sources in following tests are not zipped
 			unlinkSync(joinPath('3mb-file.txt'));
@@ -486,7 +477,7 @@ describe('[api] apify push', () => {
 
 			writeFileSync(joinPath('some-typescript-file.ts'), `console.log('ok');`);
 
-			await testRunCommand(ActorsPushCommand, { flags_noPrompt: true, flags_force: true });
+			await testRunCommand(ActorsPushCommand, { flags_force: true });
 
 			if (existsSync(joinPath('some-typescript-file.ts'))) unlinkSync(joinPath('some-typescript-file.ts'));
 
@@ -516,13 +507,47 @@ describe('[api] apify push', () => {
 			const testActorClient = testUserClient.actor(testActor.id);
 			const actorJson = JSON.parse(readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8'));
 
-			// @ts-expect-error Wrong typing of update method
 			await testActorClient.version(actorJson.version).update({ buildTag: 'beta' });
 
-			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_noPrompt: true });
+			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id });
 			if (testActor) await testActorClient.delete();
 
 			expect(lastErrorMessage()).to.includes('already exists on the platform');
+		},
+		TEST_TIMEOUT,
+	);
+
+	it(
+		'pushes after a settings change moved modifiedAt, and stops after the source was edited on the platform',
+		async () => {
+			const testActor = await testUserClient
+				.actors()
+				.create({ ...TEST_ACTOR, name: useUniqueId('cli-push-source-changed') });
+			actorsForCleanup.add(testActor.id);
+			const testActorClient = testUserClient.actor(testActor.id);
+			const actorJson = JSON.parse(readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8'));
+			const push = async () => {
+				logMessages.error.length = 0;
+				await testRunCommand(ActorsPushCommand, {
+					args_actorId: testActor.id,
+					flags_waitForFinish: '0',
+				});
+			};
+
+			// The first push has nothing to compare with, so it overrides the timestamp check that a new Actor trips.
+			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_force: true });
+			await testActorClient.version(actorJson.version).update({ buildTag: 'beta' });
+
+			await push();
+			expect(logMessages.error.join('\n')).not.toContain('Skipping push');
+
+			const version = (await testActorClient.version(actorJson.version).get()) as { sourceFiles: { name: string }[] };
+			await testActorClient.version(actorJson.version).update({
+				sourceFiles: [...version.sourceFiles, { name: 'edited-in-console.txt', format: 'TEXT', content: 'hi' }],
+			} as never);
+
+			await push();
+			expect(logMessages.error.join('\n')).toContain('was changed on the platform since your last push or pull');
 		},
 		TEST_TIMEOUT,
 	);
@@ -537,7 +562,7 @@ describe('[api] apify push', () => {
 			actorJson.description = 'This is a custom description for the actor.';
 
 			writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
-			await testRunCommand(ActorsPushCommand, { flags_noPrompt: true, flags_force: true });
+			await testRunCommand(ActorsPushCommand, { flags_force: true });
 
 			const userInfo = await getLocalUserInfo();
 			const actorId = `${userInfo.username}/${actorJson.name}`;
@@ -573,7 +598,7 @@ describe('[api] apify push', () => {
 			delete actorJson.description;
 			writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
 
-			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_noPrompt: true });
+			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id });
 
 			testActor = (await testActorClient.get())!;
 			if (testActor) await testActorClient.delete();
@@ -595,7 +620,7 @@ describe('[api] apify push', () => {
 
 			writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
 
-			await testRunCommand(ActorsPushCommand, { flags_noPrompt: true, flags_force: true });
+			await testRunCommand(ActorsPushCommand, { flags_force: true });
 
 			const userInfo = await getLocalUserInfo();
 			const actorId = `${userInfo.username}/${actorJson.name}`;
@@ -643,7 +668,6 @@ describe('[api] apify push', () => {
 			writeFileSync(joinPath(LOCAL_CONFIG_PATH), JSON.stringify(actorJson, null, '\t'), { flag: 'w' });
 			await testRunCommand(ActorsPushCommand, {
 				args_actorId: testActor.id,
-				flags_noPrompt: true,
 				flags_force: true,
 			});
 
@@ -656,7 +680,6 @@ describe('[api] apify push', () => {
 			resetCwdCaches();
 			await testRunCommand(ActorsPushCommand, {
 				args_actorId: testActor.id,
-				flags_noPrompt: true,
 				flags_force: true,
 			});
 
@@ -677,7 +700,7 @@ describe('[api] apify push', () => {
 
 			forceNewCwd('empty-dir');
 
-			await testRunCommand(ActorsPushCommand, { flags_noPrompt: true });
+			await testRunCommand(ActorsPushCommand, {});
 
 			expect(lastErrorMessage()).to.include('You need to call this command from a folder that has an Actor in it');
 		},
@@ -695,7 +718,7 @@ describe('[api] apify push', () => {
 
 			await writeFile(joinCwdPath('owo.txt'), 'Lorem ipsum');
 
-			await testRunCommand(ActorsPushCommand, { flags_noPrompt: true });
+			await testRunCommand(ActorsPushCommand, {});
 
 			expect(lastErrorMessage()).to.include('A valid Actor could not be found in the current directory.');
 		},

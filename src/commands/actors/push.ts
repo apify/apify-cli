@@ -41,6 +41,7 @@ import { useMultiSelectFromList } from '../../lib/hooks/user-confirmations/useMu
 import { useYesNoConfirm } from '../../lib/hooks/user-confirmations/useYesNoConfirm.js';
 import { reraiseSignal, useSignalHandler } from '../../lib/hooks/useSignalHandler.js';
 import { useStdin } from '../../lib/hooks/useStdin.js';
+import { getLastPushedSourceHash, hashSourceFiles, setLastPushedSourceHash } from '../../lib/last-pushed-source.js';
 import { error, info, run, simpleLog, warning } from '../../lib/outputs.js';
 import { mayTargetActorRuntime, registerActorRuntimeDevFolder } from '../../lib/runtime/dev-folder.js';
 import {
@@ -497,7 +498,7 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 		force: Flags.boolean({
 			char: 'f',
 			description:
-				'Push an Actor even when the local files are older than the Actor on the platform, or when the Actor builds from a Git repository.',
+				'Push an Actor even when its source changed on the platform since your last push or pull, or when the Actor builds from a Git repository.',
 			default: false,
 			required: false,
 		}),
@@ -886,7 +887,22 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 
 		const filesSize = await sumFilesSizeInBytes(uploadedFiles, uploadRoot);
 
-		if ((filesSize < MAX_MULTIFILE_BYTES || actorPath) && !isActorCreatedNow) {
+		const actorCurrentVersion = await actorClient.version(version).get();
+		const lastPushedHash = getLastPushedSourceHash(apifyClient.baseUrl, actorId, version);
+		// The hash of the last push or pull tells whether someone changed the source since. Without one, fall back to
+		// comparing timestamps.
+		if (
+			lastPushedHash &&
+			actorCurrentVersion?.sourceType === ACTOR_SOURCE_TYPES.SOURCE_FILES &&
+			actorCurrentVersion.sourceFiles
+		) {
+			if (!this.flags.force && hashSourceFiles(actorCurrentVersion.sourceFiles) !== lastPushedHash) {
+				throw new Error(
+					`The source of Actor "${actorConfig?.name || forceActorId}" version ${version} was changed on the platform since your last push or pull.
+Skipping push. Use --force to overwrite the changes.`,
+				);
+			}
+		} else if ((filesSize < MAX_MULTIFILE_BYTES || actorPath) && !isActorCreatedNow) {
 			const client = await actorClient.get();
 
 			// Check when was files modified last
@@ -912,8 +928,6 @@ Skipping push. Use --force to override.`,
 				);
 			}
 		}
-
-		const actorCurrentVersion = await actorClient.version(version).get();
 
 		// A push replaces the version's source with the local files. For a Git-sourced version that also
 		// drops the Git connection, so it needs an explicit go-ahead.
@@ -1069,6 +1083,8 @@ Skipping push. Use --force to override.`,
 				return;
 			}
 		}
+
+		setLastPushedSourceHash(apifyClient.baseUrl, actorId, version, sourceFiles && hashSourceFiles(sourceFiles));
 
 		// Sync standby mode on existing actors with actor.json
 		if (!isActorCreatedNow && !!actorConfig!.usesStandbyMode !== !!actor.actorStandby?.isEnabled) {
