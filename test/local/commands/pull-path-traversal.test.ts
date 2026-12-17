@@ -5,7 +5,6 @@ import process from 'node:process';
 
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
 import { useConsoleSpy } from '../../__setup__/hooks/useConsoleSpy.js';
-import { useIsolatedGit } from '../../__setup__/hooks/useIsolatedGit.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
 
 const ACTOR_NAME = 'traversal-test-actor';
@@ -46,9 +45,6 @@ const { tmpPath, beforeAllCalls, afterAllCalls } = useTempPath('pull-traversal',
 });
 
 const { logMessages } = useConsoleSpy();
-
-// A temp home, so the source hash push and pull save to ~/.apify stays out of the developer's own.
-useIsolatedGit('pull-path-traversal-home');
 
 const actorDir = join(tmpPath, ACTOR_NAME);
 const isWindows = process.platform === 'win32';

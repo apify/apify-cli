@@ -48,7 +48,6 @@ const { beforeAllCalls, afterAllCalls, joinPath } = useTempPath(actName, {
 
 const { logMessages } = useConsoleSpy();
 
-// A temp home, so the source hash push and pull save to ~/.apify stays out of the developer's own.
 useIsolatedGit('push-source-changed-home');
 
 const { ActorsPushCommand } = await import('../../../src/commands/actors/push.js');

@@ -8,7 +8,6 @@ import AdmZip from 'adm-zip';
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
 import { hasGitMetadataSegment } from '../../../src/lib/git-metadata-path.js';
 import { useConsoleSpy } from '../../__setup__/hooks/useConsoleSpy.js';
-import { useIsolatedGit } from '../../__setup__/hooks/useIsolatedGit.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
 
 const ACTOR_NAME = 'git-metadata-test-actor';
@@ -48,9 +47,6 @@ const { tmpPath, beforeAllCalls, afterAllCalls } = useTempPath('pull-git-metadat
 });
 
 const { logMessages } = useConsoleSpy();
-
-// A temp home, so the source hash push and pull save to ~/.apify stays out of the developer's own.
-useIsolatedGit('pull-git-metadata-home');
 
 const actorDir = join(tmpPath, ACTOR_NAME);
 
