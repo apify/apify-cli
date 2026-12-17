@@ -8,7 +8,6 @@ import {
 } from '../../../src/lib/last-pushed-source.js';
 import { useIsolatedGit } from '../../__setup__/hooks/useIsolatedGit.js';
 
-// A temp home, so the hashes these tests save to ~/.apify stay out of the developer's own.
 useIsolatedGit('last-pushed-source-home');
 
 const files = [
