@@ -54,7 +54,6 @@ workflows:
         - 'apify/actions@v1.15.0'
         - 'apify/actions@v1.6.2'
         - 'damianreeves/write-file-action@master'
-        - 'homebrew/actions@2026.09.07.1'
         - 'lewagon/wait-on-check-action@v1.9.1'
         - 'oven-sh/setup-bun@v2.2.0'
         - 'softprops/action-gh-release@v3.0.3'
@@ -165,11 +164,6 @@ dependencies:
         commit: 'sha1-7d5624061f5b9d729a2acb90d4d8ea9f2f6e3ddf'
         owner_id: 957246
         repo_id: 258052107
-    'homebrew/actions@2026.09.07.1':
-        ref: '2026.09.07.1'
-        commit: 'sha1-f8d4222eb633e65c2a0157383cf80861fc7fae7f'
-        owner_id: 1503512
-        repo_id: 202511568
     'lewagon/wait-on-check-action@v1.9.1':
         ref: 'v1.9.1'
         commit: 'sha1-369769072fe522a3a8a85c03c96af1e5242a1994'
