@@ -6,6 +6,7 @@ import { ACTOR_SOURCE_TYPES } from '@apify/consts';
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
 import { LOCAL_CONFIG_PATH, LAST_PUSHED_SOURCES_FILE_PATH } from '../../../src/lib/consts.js';
 import { useConsoleSpy } from '../../__setup__/hooks/useConsoleSpy.js';
+import { useIsolatedGit } from '../../__setup__/hooks/useIsolatedGit.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
 
 const actName = 'push-source-changed-actor';
@@ -46,6 +47,9 @@ const { beforeAllCalls, afterAllCalls, joinPath } = useTempPath(actName, {
 });
 
 const { logMessages } = useConsoleSpy();
+
+// A temp home, so the source hash push and pull save to ~/.apify stays out of the developer's own.
+useIsolatedGit('push-source-changed-home');
 
 const { ActorsPushCommand } = await import('../../../src/commands/actors/push.js');
 const { ActorsPullCommand } = await import('../../../src/commands/actors/pull.js');
