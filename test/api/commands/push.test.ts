@@ -528,6 +528,41 @@ describe('[api] apify push', () => {
 	);
 
 	it(
+		'pushes after a settings change moved modifiedAt, and stops after the source was edited on the platform',
+		async () => {
+			const testActor = await testUserClient
+				.actors()
+				.create({ ...TEST_ACTOR, name: useUniqueId('cli-push-source-changed') });
+			actorsForCleanup.add(testActor.id);
+			const testActorClient = testUserClient.actor(testActor.id);
+			const actorJson = JSON.parse(readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8'));
+			const push = async () => {
+				logMessages.error.length = 0;
+				await testRunCommand(ActorsPushCommand, {
+					args_actorId: testActor.id,
+					flags_waitForFinish: '0',
+				});
+			};
+
+			// The first push has nothing to compare with, so it overrides the timestamp check that a new Actor trips.
+			await testRunCommand(ActorsPushCommand, { args_actorId: testActor.id, flags_force: true });
+			await testActorClient.version(actorJson.version).update({ buildTag: 'beta' });
+
+			await push();
+			expect(logMessages.error.join('\n')).not.toContain('Skipping push');
+
+			const version = (await testActorClient.version(actorJson.version).get()) as { sourceFiles: { name: string }[] };
+			await testActorClient.version(actorJson.version).update({
+				sourceFiles: [...version.sourceFiles, { name: 'edited-in-console.txt', format: 'TEXT', content: 'hi' }],
+			} as never);
+
+			await push();
+			expect(logMessages.error.join('\n')).toContain('was changed on the platform since your last push or pull');
+		},
+		TEST_TIMEOUT,
+	);
+
+	it(
 		'should set title and description when creating a new actor',
 		async () => {
 			const actorJson = JSON.parse(readFileSync(joinPath(LOCAL_CONFIG_PATH), 'utf8'));

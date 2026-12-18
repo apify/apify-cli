@@ -14,6 +14,7 @@ import { CommandExitCodes, LOCAL_CONFIG_PATH } from '../../lib/consts.js';
 import { hasGitMetadataSegment } from '../../lib/git-metadata-path.js';
 import { parseGitRepoUrl, withAllowedGitProtocols } from '../../lib/git-repo-url.js';
 import { useActorConfig } from '../../lib/hooks/useActorConfig.js';
+import { hashSourceFiles, setLastPushedSourceHash } from '../../lib/last-pushed-source.js';
 import { error, success } from '../../lib/outputs.js';
 import { downloadZip, getCurrentUserInfo, getLoggedClientOrThrow } from '../../lib/utils.js';
 
@@ -209,6 +210,13 @@ export class ActorsPullCommand extends ApifyCommand<typeof ActorsPullCommand> {
 						}
 					}
 				}
+
+				setLastPushedSourceHash(
+					apifyClient.baseUrl,
+					actor.id,
+					correctVersion.versionNumber,
+					hashSourceFiles(sourceFiles),
+				);
 
 				break;
 			}
