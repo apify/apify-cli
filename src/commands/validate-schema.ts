@@ -6,6 +6,7 @@ import { ApifyCommand } from '../lib/command-framework/apify-command.js';
 import { Args } from '../lib/command-framework/args.js';
 import { CommandExitCodes, LOCAL_CONFIG_PATH } from '../lib/consts.js';
 import {
+	getOutputSchemaRef,
 	readAndValidateInputSchema,
 	readInputSchema,
 	readStorageSchema,
@@ -14,7 +15,7 @@ import {
 	validateOutputSchema,
 } from '../lib/input_schema.js';
 import { error, info, success } from '../lib/outputs.js';
-import { Ajv2019 } from '../lib/utils.js';
+import { Ajv2019, getLocalConfig, isRecord } from '../lib/utils.js';
 
 export class ValidateSchemaCommand extends ApifyCommand<typeof ValidateSchemaCommand> {
 	static override name = 'validate-schema' as const;
@@ -24,9 +25,9 @@ export class ValidateSchemaCommand extends ApifyCommand<typeof ValidateSchemaCom
 When a path argument is provided, validates only the input schema at that path.
 
 When no path is provided, validates all schemas found in '${LOCAL_CONFIG_PATH}':
-  - Input schema (from "input" key or default locations)
-  - Dataset schema (from "storages.dataset")
-  - Output schema (from "output")
+  - Input schema (from "inputSchema" or "input" key, or default locations)
+  - Dataset schemas (from "storages.dataset" or "storages.datasets")
+  - Output schema (from "outputSchema" or "output")
   - Key-Value Store schema (from "storages.keyValueStore")`;
 
 	static override group = 'Local Actor Development';
@@ -99,6 +100,10 @@ When no path is provided, validates all schemas found in '${LOCAL_CONFIG_PATH}':
 			error({ message: (err as Error).message });
 		}
 
+		const storages = getLocalConfig(cwd)?.storages;
+		const datasets = isRecord(storages) && isRecord(storages.datasets) ? storages.datasets : {};
+		const hasDataset = isRecord(storages) && Boolean(storages.dataset);
+
 		// Storage schemas (Dataset, Output, Key-Value Store)
 		const storageSchemas = [
 			{
@@ -106,6 +111,17 @@ When no path is provided, validates all schemas found in '${LOCAL_CONFIG_PATH}':
 				read: () => readStorageSchema({ cwd, key: 'dataset', label: 'Dataset', throwOnMissing: true }),
 				validate: validateDatasetSchema,
 			},
+			// `storages.dataset` wins over `storages.datasets.default`, as in `readDatasetSchema`.
+			...Object.entries(datasets)
+				.filter(([name]) => !(name === 'default' && hasDataset))
+				.map(([name, ref]) => {
+					const label = `Dataset "${name}"`;
+					return {
+						label,
+						read: () => readStorageSchema({ cwd, key: name, label, getRef: () => ref, throwOnMissing: true }),
+						validate: validateDatasetSchema,
+					};
+				}),
 			{
 				label: 'Output',
 				read: () =>
@@ -113,7 +129,7 @@ When no path is provided, validates all schemas found in '${LOCAL_CONFIG_PATH}':
 						cwd,
 						key: 'output',
 						label: 'Output',
-						getRef: (config) => config?.output,
+						getRef: getOutputSchemaRef,
 						throwOnMissing: true,
 					}),
 				validate: validateOutputSchema,

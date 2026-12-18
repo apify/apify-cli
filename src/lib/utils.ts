@@ -214,6 +214,10 @@ export const getJsonFileContent = <T = Record<string, unknown>>(filePath: string
 
 export const getLocalConfig = (cwd: string) => getJsonFileContent(getLocalConfigPath(cwd));
 
+export function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null;
+}
+
 export const setLocalConfig = async (localConfig: Record<string, unknown>, actDir?: string) => {
 	const fullPath = join(actDir || process.cwd(), LOCAL_CONFIG_PATH);
 
