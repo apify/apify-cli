@@ -2108,15 +2108,221 @@ These commands help you manage scheduled and configured Actor runs. Use them to 
 
 ```sh
 DESCRIPTION
-  Run and publish saved Apify tasks (named Actor configurations). Create and 
-  manage tasks in Apify Console.
+  Manage, run and publish saved Apify tasks (named Actor configurations).
 
 SUBCOMMANDS
+  task create     Creates a task for an Actor, with saved input
+                  and run options.
+  task info       Prints information about a task, including its
+                  public page settings.
+  task ls         Prints a list of your tasks.
+  task update     Updates a task. Only the settings you pass
+                  change, the rest keep their values.
+  task rm         Permanently removes a task from your account.
   task run        Executes predefined Actor task remotely using
                   local key-value store for input.
   task publish    Publishes the task on its public landing page.
   task unpublish  Unpublishes the task from its public landing
                   page.
+```
+
+##### `apify task create`
+
+```sh
+DESCRIPTION
+  Creates a task for an Actor, with saved input and run options.
+  You can also set up the public task page here, so the task can be published 
+  with "apify task publish" (it needs --title, --description, 
+  --input-schema-fields and --dataset-view). Setting up the public task page 
+  requires write access to the Actor.
+
+USAGE
+  $ apify task create <taskName> [--actor <value>]
+                      [-b <value>] [--dataset-name <value>]
+                      [--dataset-view <value>] [--description <value>]
+                      [-i <value> | -f <value>] [--input-schema-fields <value>]
+                      [--json] [-m <value>] [--profile <value>]
+                      [--seo-description <value>] [--seo-title <value>]
+                      [-t <value>] [--title <value>]
+
+ARGUMENTS
+  taskName  Name of the new task (e.g. "my-task").
+
+FLAGS
+      --actor=<value>                Name or ID of
+                                     the Actor the task runs (e.g. "my-actor",
+                                     "apify/hello-world" or "E2jjCZBezvAZnX8Rb"). If
+                                     not provided, the command uses the remote Actor
+                                     specified in the '.actor/actor.json' file.
+  -b, --build=<value>                Tag or
+                                     number of the Actor build the task runs (e.g.
+                                     "latest" or "1.2.34").
+      --dataset-name=<value>         Name of the
+                                     dataset from the Actor's dataset schema that
+                                     the public task page shows. If it isn't set,
+                                     the page shows the Actor's default dataset.
+      --dataset-view=<value>         Key of the view
+                                     from the Actor's dataset schema that the public
+                                     task page shows. Needed to publish the task.
+      --description=<value>          Description of
+                                     the task. Needed to publish the task.
+  -i, --input=<value>                Input of the
+                                     task as a JSON string. To avoid shell parsing
+                                     issues, wrap the JSON in quotes.
+  -f, --input-file=<value>           Path to a
+                                     JSON file with the input of the task. Use "-"
+                                     to read it from standard input.
+      --input-schema-fields=<value>  Comma-separated
+                                     names of the input fields shown on the public
+                                     task page (e.g. "startUrls,maxItems"). Needed
+                                     to publish the task.
+      --json                         Format the
+                                     command output as JSON.
+  -m, --memory=<value>               Amount of
+                                     memory allocated for the task runs, in
+                                     megabytes.
+      --profile=<value>              The stored
+                                     account to use for this command, by name or
+                                     user ID. See "apify auth list".
+      --seo-description=<value>      Description of
+                                     the public task page for search engines, at
+                                     most 160 characters. Defaults to the task's
+                                     description.
+      --seo-title=<value>            Title of the
+                                     public task page for search engines, at most 60
+                                     characters. Defaults to the task's title.
+  -t, --timeout=<value>              Timeout for
+                                     the task runs in seconds. Zero value means
+                                     there is no timeout.
+      --title=<value>                Title of the
+                                     task. Needed to publish the task.
+```
+
+##### `apify task info`
+
+```sh
+DESCRIPTION
+  Prints information about a task, including its public page settings.
+
+USAGE
+  $ apify task info <taskId> [--json] [--profile <value>]
+
+ARGUMENTS
+  taskId  Name or ID of the task (e.g. "my-task" or "username/my-task").
+
+FLAGS
+      --json             Format the command output as JSON.
+      --profile=<value>  The stored account to use for this
+                         command, by name or user ID. See "apify auth list".
+```
+
+##### `apify task ls`
+
+```sh
+DESCRIPTION
+  Prints a list of your tasks.
+
+USAGE
+  $ apify task ls [--desc] [--json] [--limit <value>]
+                  [--offset <value>] [--profile <value>]
+
+FLAGS
+      --desc             Sort tasks in descending order by
+                         creation date.
+      --json             Format the command output as JSON.
+      --limit=<value>    Number of tasks that will be listed.
+      --offset=<value>   Number of tasks that will be skipped.
+      --profile=<value>  The stored account to use for this
+                         command, by name or user ID. See "apify auth list".
+```
+
+##### `apify task update`
+
+```sh
+DESCRIPTION
+  Updates a task. Only the settings you pass change, the rest keep their values.
+  New input replaces the saved input, it isn't merged into it.
+  To publish the task with "apify task publish", it needs a title, a 
+  description, --input-schema-fields and --dataset-view. Changing the public 
+  task page requires write access to the Actor.
+
+USAGE
+  $ apify task update <taskId> [-b <value>]
+                      [--dataset-name <value>] [--dataset-view <value>]
+                      [--description <value>] [-i <value> | -f <value>]
+                      [--input-schema-fields <value>] [--json] [-m <value>]
+                      [--name <value>] [--profile <value>]
+                      [--seo-description <value>] [--seo-title <value>]
+                      [-t <value>] [--title <value>]
+
+ARGUMENTS
+  taskId  Name or ID of the task to update (e.g. "my-task" or
+          "username/my-task").
+
+FLAGS
+  -b, --build=<value>                Tag or
+                                     number of the Actor build the task runs (e.g.
+                                     "latest" or "1.2.34").
+      --dataset-name=<value>         Name of the
+                                     dataset from the Actor's dataset schema that
+                                     the public task page shows. If it isn't set,
+                                     the page shows the Actor's default dataset.
+      --dataset-view=<value>         Key of the view
+                                     from the Actor's dataset schema that the public
+                                     task page shows. Needed to publish the task.
+      --description=<value>          Description of
+                                     the task. Needed to publish the task.
+  -i, --input=<value>                Input of the
+                                     task as a JSON string. To avoid shell parsing
+                                     issues, wrap the JSON in quotes.
+  -f, --input-file=<value>           Path to a
+                                     JSON file with the input of the task. Use "-"
+                                     to read it from standard input.
+      --input-schema-fields=<value>  Comma-separated
+                                     names of the input fields shown on the public
+                                     task page (e.g. "startUrls,maxItems"). Needed
+                                     to publish the task.
+      --json                         Format the
+                                     command output as JSON.
+  -m, --memory=<value>               Amount of
+                                     memory allocated for the task runs, in
+                                     megabytes.
+      --name=<value>                 New name of the
+                                     task.
+      --profile=<value>              The stored
+                                     account to use for this command, by name or
+                                     user ID. See "apify auth list".
+      --seo-description=<value>      Description of
+                                     the public task page for search engines, at
+                                     most 160 characters. Defaults to the task's
+                                     description.
+      --seo-title=<value>            Title of the
+                                     public task page for search engines, at most 60
+                                     characters. Defaults to the task's title.
+  -t, --timeout=<value>              Timeout for
+                                     the task runs in seconds. Zero value means
+                                     there is no timeout.
+      --title=<value>                Title of the
+                                     task. Needed to publish the task.
+```
+
+##### `apify task rm`
+
+```sh
+DESCRIPTION
+  Permanently removes a task from your account.
+
+USAGE
+  $ apify task rm <taskId> [--profile <value>] [-y]
+
+ARGUMENTS
+  taskId  Name or ID of the task to delete (e.g. "my-task" or
+          "username/my-task").
+
+FLAGS
+      --profile=<value>  The stored account to use for this
+                         command, by name or user ID. See "apify auth list".
+  -y, --yes              Answer "yes" to all prompts.
 ```
 
 ##### `apify task run`
@@ -2151,15 +2357,16 @@ FLAGS
 ```sh
 DESCRIPTION
   Publishes the task on its public landing page.
-  The task must belong to a public Actor and have its public display 
-  configuration set up on the task Publication tab in Apify Console. Requires 
-  write access to the task and to its Actor.
+  The task must belong to a public Actor and have a title, a description, and 
+  its public page set up. Set them with "apify task update" 
+  (--input-schema-fields and --dataset-view) or on the task Publication tab in 
+  Apify Console. Requires write access to the task and to its Actor.
 
 USAGE
   $ apify task publish <taskId> [--profile <value>]
 
 ARGUMENTS
-  taskId  Name of the task to publish. For example, "my-task" or
+  taskId  Name or ID of the task to publish. For example, "my-task" or
           "username/my-task".
 
 FLAGS
@@ -2179,7 +2386,7 @@ USAGE
   $ apify task unpublish <taskId> [--profile <value>]
 
 ARGUMENTS
-  taskId  Name of the task to unpublish. For example, "my-task" or
+  taskId  Name or ID of the task to unpublish. For example, "my-task" or
           "username/my-task".
 
 FLAGS
