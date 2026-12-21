@@ -294,14 +294,6 @@ jobs:
               with:
                   ref: ${{ needs.update_changelog.outputs.changelog_commitish }}
 
-            - name: Set git identity
-              run: |
-                  git config --global user.name 'Apify Service Account'
-                  git config --global user.email 'apify-service-account@users.noreply.github.com'
-
-            - name: Set up Homebrew
-              uses: Homebrew/actions/setup-homebrew@2026.09.07.1
-
             # It can happen that the updated package version is not available right after the `npm publish` command finishes
             # Try waiting 3 minutes until the updated package version is available
             - name: Wait for updated package to be available on NPM
@@ -331,15 +323,3 @@ jobs:
                   gh workflow run update_formula.yaml --repo apify/homebrew-tap --ref main --field package=apify-cli --field version=$PACKAGE_VERSION
               env:
                   GH_TOKEN: ${{ steps.app-token.outputs.token }}
-
-            - name: Send PR with formula update to homebrew/homebrew-core repo
-              run: |
-                  PACKAGE_VERSION=`node -p "require('./package.json').version"`
-                  brew tap --force homebrew/core
-                  brew bump-formula-pr apify-cli \
-                      --version ${PACKAGE_VERSION} \
-                      --no-browse \
-                      --message "Automatic update of the \`apify-cli\` formula. CC @B4nan @vladfrangu"
-              env:
-                  # Stays on the service account token: the PR goes to the Homebrew organization, which an app installed in apify cannot reach.
-                  HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
