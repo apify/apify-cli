@@ -6,9 +6,12 @@ import {
 	runtimeNetworkMode,
 	runtimeSecurityOptions,
 	isDigestPinned,
+	isOfficialActorRuntimeImage,
+	officialRuntimeVersion,
 	parseRuntimeContainerInfo,
 	requestedContainerEngine,
 	resolveEngineSocketPath,
+	runtimeVersionLines,
 	socketMountArg,
 } from '../../../src/lib/runtime/docker.js';
 
@@ -28,6 +31,54 @@ describe('runtime/docker', () => {
 			expect(isDigestPinned('apify/actor-runtime@sha256:abc')).toBe(true);
 			expect(isDigestPinned(DEFAULT_ACTOR_RUNTIME_IMAGE)).toBe(false);
 			expect(isDigestPinned('apify/actor-runtime:master-5462005')).toBe(false);
+		});
+	});
+
+	describe('isOfficialActorRuntimeImage()', () => {
+		it("only matches Apify's own repository, under any tag, digest, or Docker Hub prefix", () => {
+			expect(isOfficialActorRuntimeImage(DEFAULT_ACTOR_RUNTIME_IMAGE)).toBe(true);
+			expect(isOfficialActorRuntimeImage('apify/actor-runtime')).toBe(true);
+			expect(isOfficialActorRuntimeImage('apify/actor-runtime@sha256:abc')).toBe(true);
+			expect(isOfficialActorRuntimeImage('docker.io/apify/actor-runtime:v0.1.5')).toBe(true);
+			expect(isOfficialActorRuntimeImage('me/actor-runtime:latest')).toBe(false);
+			expect(isOfficialActorRuntimeImage('ghcr.io/apify/actor-runtime:latest')).toBe(false);
+			expect(isOfficialActorRuntimeImage('apify/actor-runtime-fork:latest')).toBe(false);
+		});
+	});
+
+	describe('officialRuntimeVersion()', () => {
+		const labels = { 'org.opencontainers.image.version': 'v0.1.5' };
+
+		it('reads the version label of the official image and ignores it on any other image', () => {
+			expect(officialRuntimeVersion(DEFAULT_ACTOR_RUNTIME_IMAGE, labels)).toBe('v0.1.5');
+			expect(officialRuntimeVersion('me/my-runtime:latest', labels)).toBeUndefined();
+			expect(officialRuntimeVersion(DEFAULT_ACTOR_RUNTIME_IMAGE, null)).toBeUndefined();
+			expect(officialRuntimeVersion(undefined, labels)).toBeUndefined();
+		});
+	});
+
+	describe('runtimeVersionLines()', () => {
+		it('links the release notes of a freshly installed release', () => {
+			expect(runtimeVersionLines(undefined, 'v0.1.5')).toEqual([
+				'Actor runtime version: v0.1.5',
+				'  Release notes: https://github.com/apify/actor-runtime/releases',
+			]);
+		});
+
+		it('names both versions and links the releases when the pull changed the version', () => {
+			expect(runtimeVersionLines('v0.1.4', 'v0.1.5')).toEqual([
+				'Actor runtime version: v0.1.4 -> v0.1.5',
+				'  See what changed: https://github.com/apify/actor-runtime/releases',
+			]);
+		});
+
+		it('says so when the local copy was already current', () => {
+			expect(runtimeVersionLines('v0.1.5', 'v0.1.5')).toEqual(['Actor runtime version: v0.1.5 (already up to date)']);
+		});
+
+		it("stays quiet for builds that aren't releases", () => {
+			expect(runtimeVersionLines('v0.1.5', 'master')).toEqual([]);
+			expect(runtimeVersionLines(undefined, undefined)).toEqual([]);
 		});
 	});
 
@@ -66,7 +117,10 @@ describe('runtime/docker', () => {
 				parseRuntimeContainerInfo(
 					'docker',
 					JSON.stringify({
-						Config: { Image: 'apify/actor-runtime:latest' },
+						Config: {
+							Image: 'apify/actor-runtime:latest',
+							Labels: { 'org.opencontainers.image.version': 'v0.1.5' },
+						},
 						State: { Status: 'running', StartedAt: '2026-09-11T08:00:00Z' },
 						Mounts: [
 							{ Destination: '/var/run/docker.sock', Source: '/var/run/docker.sock' },
@@ -83,6 +137,7 @@ describe('runtime/docker', () => {
 			).toEqual({
 				engine: 'docker',
 				image: 'apify/actor-runtime:latest',
+				version: 'v0.1.5',
 				status: 'running',
 				startedAt: '2026-09-11T08:00:00Z',
 				dataDir: '/home/me/.apify/actor-runtime/data',
