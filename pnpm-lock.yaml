@@ -318,8 +318,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@crawlee/types':
-        specifier: ^3.18.2
-        version: 3.18.2
+        specifier: ^4.0.0
+        version: 4.0.2
       '@types/archiver':
         specifier: ^8.0.0
         version: 8.0.0
@@ -1358,6 +1358,10 @@ packages:
   '@crawlee/types@3.18.2':
     resolution: {integrity: sha512-I1W/ozmusw6YaiGfhZicJA+er4McKN2RjhgnD8XJLc3BslUHXHJAGD1TZpzthhungpHPRTNtfYqm0zjvnC5PRg==}
     engines: {node: '>=16.0.0'}
+
+  '@crawlee/types@4.0.2':
+    resolution: {integrity: sha512-YGv0Q1DwpTiYthyJlqHixX5mrX+GBXE4e3jZfZSDJ65qUZA63gDqkfKIOzl7V5ii/1fuTWAoytJfUzji0MKKxw==}
+    engines: {node: '>=22.15.0'}
 
   '@crawlee/utils@3.18.2':
     resolution: {integrity: sha512-zG5Z6yXHji12h2EEbFTncRnqOLwBbMJLtviDGLCBt0lV6Jq8FrFS7CRGElMC2SZBonh+9xelWLILwNiBikSh+A==}
@@ -11020,6 +11024,10 @@ snapshots:
       tslib: 2.9.1
 
   '@crawlee/types@3.18.2':
+    dependencies:
+      tslib: 2.9.1
+
+  '@crawlee/types@4.0.2':
     dependencies:
       tslib: 2.9.1
 
