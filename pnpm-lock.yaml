@@ -251,8 +251,8 @@ importers:
         specifier: ~0.3.10
         version: 0.3.10
       detect-indent:
-        specifier: ~7.0.2
-        version: 7.0.2
+        specifier: ~8.0.0
+        version: 8.0.0
       escape-string-regexp:
         specifier: ~5.0.0
         version: 5.0.0
@@ -5588,9 +5588,9 @@ packages:
     resolution: {integrity: sha512-2sJGJTaXIIaR1w4iJSNoN0hnMY7Gpc/n8D4qSCJw8QqFWXf7cuAgnEHxBpweaVcPevC2l3KpjYCx3NypQQgaJg==}
     engines: {node: '>= 0.8', npm: 1.2.8000 || >= 1.4.16}
 
-  detect-indent@7.0.2:
-    resolution: {integrity: sha512-y+8xyqdGLL+6sh0tVeHcfP/QDd8gUgbasolJJpY7NgeQGSZ739bDtSiaiDgtoicy+mtYB81dKLxO9xRhCyIB3A==}
-    engines: {node: '>=12.20'}
+  detect-indent@8.0.0:
+    resolution: {integrity: sha512-HlWK0LJsJgrcP7DRpdg4mSOIIOdmPKMBOWlY0fzdcOsGs7DyMgxSwQyshf3ULxaX9te++IFCIVxQKSTL88zQOg==}
+    engines: {node: '>=22'}
 
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
@@ -15913,7 +15913,7 @@ snapshots:
 
   destroy@1.2.0: {}
 
-  detect-indent@7.0.2: {}
+  detect-indent@8.0.0: {}
 
   detect-libc@2.1.2: {}
 
