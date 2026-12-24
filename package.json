@@ -112,7 +112,7 @@
 		"tinyglobby": "^0.2.17",
 		"which": "^7.0.0",
 		"widest-line": "^6.0.0",
-		"wrap-ansi": "^10.0.2"
+		"wrap-ansi": "^11.0.0"
 	},
 	"devDependencies": {
 		"@apify/oxlint-config": "^0.4.1",
