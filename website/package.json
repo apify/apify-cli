@@ -16,10 +16,10 @@
 	},
 	"devDependencies": {
 		"@apify/tsconfig": "^0.2.0",
-		"@types/react": "^19.3.3",
+		"@types/react": "^19.3.4",
 		"path-browserify": "^1.0.1",
-		"prettier": "^3.10.1",
-		"rimraf": "^6.1.4"
+		"prettier": "^3.10.3",
+		"rimraf": "^6.1.6"
 	},
 	"dependencies": {
 		"@apify/docs-theme": "^1.0.300",
