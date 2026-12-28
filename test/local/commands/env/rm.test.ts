@@ -162,7 +162,7 @@ describe('apify env rm', () => {
 		await testRunCommand(EnvRmCommand, { args_name: 'X\n✔ Forged', flags_dir: actorDir, flags_yes: true });
 
 		expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
-		expect(logMessages.log.join('\n')).toContain('Deleted X\\x0a✔ Forged from tester/my-actor version 0.0.');
+		expect(logMessages.log.join('\n')).toContain('Deleted X\\n✔ Forged from tester/my-actor version 0.0.');
 		expect(`${logMessages.log.join('\n')}\n${logMessages.error.join('\n')}`).not.toContain('\n✔ Forged');
 	});
 

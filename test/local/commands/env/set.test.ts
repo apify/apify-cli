@@ -408,7 +408,7 @@ describe('apify env set', () => {
 		await testRunCommand(EnvSetCommand, { args_name: 'X\n✔ Forged', flags_dir: actorDir });
 
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'X\n✔ Forged', value: SECRET_VALUE, isSecret: true });
-		expect(logMessages.log.join('\n')).toContain('Created X\\x0a✔ Forged (secret) on tester/my-actor version 0.0.');
+		expect(logMessages.log.join('\n')).toContain('Created X\\n✔ Forged (secret) on tester/my-actor version 0.0.');
 		expect(`${logMessages.log.join('\n')}\n${logMessages.error.join('\n')}`).not.toContain('\n✔ Forged');
 	});
 
