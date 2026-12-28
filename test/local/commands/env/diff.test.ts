@@ -226,7 +226,7 @@ describe('apify env diff', () => {
 			await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
 			expect(process.exitCode).toBeUndefined();
-			expect(stderr()).toContain('Skipped DATABASE-URL, CLEAR\\x1b[2J, X\\x0a✔ Pushed 0 of 0 changes. Y: a name');
+			expect(stderr()).toContain('Skipped DATABASE-URL, CLEAR\\x1b[2J, X\\n✔ Pushed 0 of 0 changes. Y: a name');
 			expect(`${stdout()}\n${stderr()}`).not.toContain('\n✔ Pushed 0 of 0 changes. Y');
 		});
 
