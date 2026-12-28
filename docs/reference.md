@@ -1332,8 +1332,10 @@ FLAGS
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
-  -v, --version=<value>  Actor version. Defaults to "version"
-                         in '.actor/actor.json', then to 0.0.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
 ```
 
 ##### `apify env set`
