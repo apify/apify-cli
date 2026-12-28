@@ -220,6 +220,25 @@ describe('apify env push', () => {
 		expect(envPlatform.writes).toEqual([]);
 	});
 
+	it('stops with --actor when the Actor has several versions, before it plans or writes', async () => {
+		envPlatform.state.actors[0].versions.push({ versionNumber: '1.0', envVars: [] });
+		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
+
+		const instance = await testRunCommand(EnvPushCommand, {
+			flags_dir: actorDir,
+			flags_actor: 'tester/my-actor',
+			flags_prune: true,
+			flags_yes: true,
+		});
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain('Actor tester/my-actor has several versions: 0.0, 1.0. Pass --version <number>.');
+		expect(stdout()).toBe('');
+		expect(yesNoConfirm).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+		expectNoValues(instance);
+	});
+
 	it('fails without --yes when there is no terminal, and writes nothing', async () => {
 		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
 
