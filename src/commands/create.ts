@@ -20,6 +20,8 @@ import {
 } from '../lib/consts.js';
 import {
 	buildNextSteps,
+	checkInstallScripts,
+	checkNodeEngines,
 	enhanceReadmeWithLocalSuffix,
 	ensureValidActorName,
 	formatCreateSuccessMessage,
@@ -374,6 +376,14 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 		}
 
 		let dependenciesInstalled = false;
+		// Problems that leave the scaffold unable to run, so the final message can't claim plain success.
+		const warnings: string[] = [];
+		const addWarning = (message: string | null) => {
+			if (!message) return;
+			warnings.push(message);
+			warning({ message });
+		};
+
 		if (!skipDependencyInstall) {
 			const cwdProjectResult = await useCwdProject({ cwd: actFolderDir });
 
@@ -445,6 +455,13 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 							});
 						}
 
+						addWarning(
+							checkNodeEngines(
+								runtime.version,
+								getJsonFileContent<{ engines?: { node?: unknown } }>(packageJsonPath)?.engines?.node,
+							),
+						);
+
 						// If the Actor is a Node.js Actor (has package.json), run `npm install`
 						await updateLocalJson(packageJsonPath, { name: actorName });
 
@@ -476,12 +493,13 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 							}
 						}
 
-						await execWithLog({
+						const installResult = await execWithLog({
 							cmd: runtime.pmPath!,
 							args: cmdArgs,
 							opts: { cwd: actFolderDir },
 							overrideCommand: runtime.pmName,
 						});
+						addWarning(checkInstallScripts(`${installResult.stdout}\n${installResult.stderr}`));
 
 						dependenciesInstalled = true;
 
@@ -608,6 +626,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 				nextSteps: gitNextSteps,
 				// Some templates need extra setup (e.g. "playwright install") before "apify run" works.
 				postCreate: messages?.postCreate ?? null,
+				warnings,
 				gitRepositoryInitialized,
 				remote: gitResult?.remoteUrl ?? null,
 				automaticBuilds: gitResult?.automaticBuilds ?? null,
@@ -621,7 +640,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 			});
 		} else if (reportSuccess) {
 			simpleLog({ message: '' });
-			success({
+			(warnings.length ? warning : success)({
 				message: formatCreateSuccessMessage({
 					actorName,
 					dependenciesInstalled,
@@ -629,6 +648,7 @@ export class CreateCommand extends ApifyCommand<typeof CreateCommand> {
 					gitRepositoryInitialized,
 					installCommandSuggestion,
 					usesStandbyMode,
+					hasWarnings: warnings.length > 0,
 					gitRemote:
 						gitResult?.remoteUrl && gitResult.actorId
 							? {
