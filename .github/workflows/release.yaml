@@ -76,14 +76,26 @@ jobs:
         environment:
             name: npm
             deployment: false
+        permissions:
+            contents: read
+            # For the Open Source Release Bot token.
+            id-token: write
         outputs:
             changelog_commitish: ${{ steps.commit.outputs.commit_long_sha }}
 
         steps:
+            - name: Get Open Source Release Bot token
+              id: app-token
+              uses: apify/actions/get-github-app-token@v1.15.0
+              with:
+                  app: apify-open-source-release-bot
+                  permissions: |
+                      contents: write
+
             - name: Checkout repository
               uses: actions/checkout@v7.0.1
               with:
-                  token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  token: ${{ steps.app-token.outputs.token }}
 
             - name: Use Node.js
               uses: actions/setup-node@v7.1.0
@@ -120,7 +132,7 @@ jobs:
               with:
                   message: "chore(release): Update changelog and package version [skip ci]"
                   pull: '--rebase --autostash'
-                  github-token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  github-token: ${{ steps.app-token.outputs.token }}
 
     build-bundles:
         name: Build bundles
@@ -258,6 +270,10 @@ jobs:
     version_docs:
         name: Version docs
         needs: [update_changelog, publish_to_npm]
+        permissions:
+            contents: read
+            # The reusable workflow gets an Open Source Release Bot token for its commit.
+            id-token: write
         uses: ./.github/workflows/version_docs.yaml
         secrets: inherit
 
@@ -268,19 +284,15 @@ jobs:
         environment:
             name: npm
             deployment: false
+        permissions:
+            contents: read
+            # For the Open Source Release Bot token.
+            id-token: write
         steps:
             - name: Checkout repository
               uses: actions/checkout@v7.0.1
               with:
                   ref: ${{ needs.update_changelog.outputs.changelog_commitish }}
-
-            - name: Set git identity
-              run: |
-                  git config --global user.name 'Apify Service Account'
-                  git config --global user.email 'apify-service-account@users.noreply.github.com'
-
-            - name: Set up Homebrew
-              uses: Homebrew/actions/setup-homebrew@2026.09.07.1
 
             # It can happen that the updated package version is not available right after the `npm publish` command finishes
             # Try waiting 3 minutes until the updated package version is available
@@ -296,20 +308,18 @@ jobs:
                   done
                   curl -sf "${PACKAGE_DEFINITION_URL}" &> /dev/null || exit 1;
 
+            - name: Get Open Source Release Bot token
+              id: app-token
+              uses: apify/actions/get-github-app-token@v1.15.0
+              with:
+                  app: apify-open-source-release-bot
+                  repositories: homebrew-tap
+                  permissions: |
+                      actions: write
+
             - name: Update Homebrew formula in apify/homebrew-tap repo
               run: |
                   PACKAGE_VERSION=`node -p "require('./package.json').version"`
-                  gh workflow run update_formula.yaml --repo apify/homebrew-tap --field package=apify-cli --field version=$PACKAGE_VERSION
+                  gh workflow run update_formula.yaml --repo apify/homebrew-tap --ref main --field package=apify-cli --field version=$PACKAGE_VERSION
               env:
-                  GH_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
-
-            - name: Send PR with formula update to homebrew/homebrew-core repo
-              run: |
-                  PACKAGE_VERSION=`node -p "require('./package.json').version"`
-                  brew tap --force homebrew/core
-                  brew bump-formula-pr apify-cli \
-                      --version ${PACKAGE_VERSION} \
-                      --no-browse \
-                      --message "Automatic update of the \`apify-cli\` formula. CC @B4nan @vladfrangu"
-              env:
-                  HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}

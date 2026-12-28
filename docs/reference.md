@@ -130,6 +130,52 @@ DESCRIPTION
 USAGE
   $ apify telemetry disable
 ```
+
+##### `apify feedback`
+
+```sh
+DESCRIPTION
+  Sends feedback about the CLI to the Apify team.
+  Use this command to report a problem with the CLI or suggest an improvement. 
+  Don't use it to rate an Actor or to contact its developer.
+  You won't get a reply to your feedback. For support, go to 
+  https://apify.com/contact.
+  Apify gets your feedback even if telemetry is disabled.
+  Don't include your personal data or secrets in the message.
+
+USAGE
+  $ apify feedback <message> [--actor-id <value>]
+                   [--actor-run-id <value>] [--actual <value>]
+                   [--category <value>] [--expected <value>] [--json]
+                   [--sent-by <value>] [--source <value>]
+
+ARGUMENTS
+  message  What you were doing and what went wrong. At most 2000
+           characters. If the message starts with -, put -- before it.
+
+FLAGS
+      --actor-id=<value>      ID of the Actor that the
+                              feedback is about.
+      --actor-run-id=<value>  ID of the Actor run that the
+                              feedback is about. At most 17 characters.
+      --actual=<value>        What actually happened. At
+                              most 2000 characters.
+      --category=<value>      Type of feedback, one of: bug
+                              (an error, crash, timeout, or wrong result),
+                              unclear_readme (a README or help text that isn't
+                              helpful), unclear_input (an unclear input schema,
+                              flag, or argument, or valid input that was rejected),
+                              suggest_improvement (a suggestion that isn't a bug).
+      --expected=<value>      What you expected to happen.
+                              At most 2000 characters.
+      --json                  Format the command output as
+                              JSON.
+      --sent-by=<value>       Who ran this command: human or
+                              agent. Defaults to agent when the CLI detects an AI
+                              agent, otherwise human.
+      --source=<value>        Who decided to send the
+                              feedback: user if a person, model if an AI agent.
+```
 <!-- general-commands-end -->
 <!-- prettier-ignore-end -->
 
