@@ -224,6 +224,47 @@ describe('apify env ls', () => {
 		expect(JSON.parse(logMessages.log.join('\n'))).toMatchObject({ ok: true, version: '1.0', envVars: [] });
 	});
 
+	it('lists the only version of an Actor with --actor and no --version', async () => {
+		envPlatform.state.actors.push({
+			id: 'actor-2',
+			username: 'tester',
+			name: 'one-version',
+			versions: [{ versionNumber: '2.5', envVars: [{ name: 'MODE', value: 'fast', isSecret: false }] }],
+		});
+
+		await testRunCommand(EnvLsCommand, { flags_actor: 'tester/one-version' });
+
+		expect(logMessages.error.join('\n')).toContain('Env vars on tester/one-version version 2.5:');
+		expect(logMessages.log.join('\n')).toMatch(/MODE.*plain.*fast/);
+		expect(process.exitCode).toBeUndefined();
+	});
+
+	it.each([
+		['the table', {}],
+		['--json', { flags_json: true }],
+	])('fails with exit code 5 and lists the versions with --actor and several versions, for %s', async (_, flags) => {
+		const instance = await testRunCommand(EnvLsCommand, { flags_actor: 'tester/my-actor', ...flags });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.log).toEqual([]);
+		expect(logMessages.error.join('\n')).toContain(
+			'Actor tester/my-actor has several versions: 0.0, 1.0. Pass --version <number>.',
+		);
+		expectNoSecretValue(instance);
+	});
+
+	it('ignores the local actor.json with --actor', async () => {
+		writeFileSync(
+			join(actorDir, '.actor', 'actor.json'),
+			JSON.stringify({ actorSpecification: 1, name: 'my-actor', version: '1.0' }),
+		);
+
+		await testRunCommand(EnvLsCommand, { flags_dir: actorDir, flags_actor: 'tester/my-actor' });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain('Actor tester/my-actor has several versions: 0.0, 1.0.');
+	});
+
 	it('fails with exit code 250 when the version does not exist', async () => {
 		await testRunCommand(EnvLsCommand, { flags_dir: actorDir, flags_version: '9.9', flags_json: true });
 
