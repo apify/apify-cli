@@ -1435,8 +1435,10 @@ FLAGS
                          command, by name or user ID. See "apify auth list".
       --prune            Also delete variables on the platform
                          that aren't in .env.
-  -v, --version=<value>  Actor version. Defaults to "version"
-                         in '.actor/actor.json', then to 0.0.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
   -y, --yes              Answer "yes" to all prompts.
 ```
 <!-- actor-env-commands-end -->
