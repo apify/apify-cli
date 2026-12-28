@@ -333,7 +333,7 @@ export const getAjvValidator = (inputSchema: any, ajvInstance: Ajv) => {
 	const copyOfSchema = structuredClone(inputSchema);
 	copyOfSchema.required = [];
 
-	for (const [inputSchemaFieldKey, inputSchemaField] of Object.entries<any>(inputSchema.properties)) {
+	for (const [inputSchemaFieldKey, inputSchemaField] of Object.entries<any>(copyOfSchema.properties)) {
 		// `required` field doesn't need to be present in input schema
 		const isRequired = inputSchema.required?.includes(inputSchemaFieldKey);
 		const hasDefault = inputSchemaField.default !== undefined;

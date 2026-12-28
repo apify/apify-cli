@@ -90,7 +90,13 @@ export interface ExecWithLogOptions {
 	forwardSignals?: NodeJS.Signals[];
 }
 
-export async function execWithLog({ cmd, args = [], opts = {}, overrideCommand, forwardSignals }: ExecWithLogOptions) {
+export async function execWithLog({
+	cmd,
+	args = [],
+	opts = {},
+	overrideCommand,
+	forwardSignals,
+}: ExecWithLogOptions): Promise<{ stdout: string; stderr: string }> {
 	run({ message: `${overrideCommand || cmd} ${args.join(' ')}` });
 	const result = await spawnPromised(cmd, args, opts, { forwardSignals });
 
@@ -102,4 +108,6 @@ export async function execWithLog({ cmd, args = [], opts = {}, overrideCommand, 
 			throw err.cause;
 		}
 	}
+
+	return result.unwrap();
 }
