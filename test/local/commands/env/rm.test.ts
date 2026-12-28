@@ -137,6 +137,23 @@ describe('apify env rm', () => {
 		expect(envPlatform.writes).toEqual([]);
 	});
 
+	it('stops with --actor when the Actor has several versions, and deletes nothing', async () => {
+		envPlatform.state.actors[0].versions.push({
+			versionNumber: '1.0',
+			envVars: [{ name: 'API_KEY', value: 'x', isSecret: true }],
+		});
+
+		await testRunCommand(EnvRmCommand, { args_name: 'API_KEY', flags_actor: 'tester/my-actor', flags_yes: true });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			'Actor tester/my-actor has several versions: 0.0, 1.0. Pass --version <number>.',
+		);
+		expect(yesNoConfirm).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+		expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
+	});
+
 	it('fails on an invalid name before any API call', async () => {
 		await testRunCommand(EnvRmCommand, { args_name: 'A=B', flags_dir: actorDir, flags_yes: true });
 
