@@ -14,9 +14,14 @@ export function targetJson(target: EnvTarget): { actor: { id: string; name: stri
 	return { actor: { id: target.actor.id, name: target.actorLabel }, version: target.versionNumber };
 }
 
-/** Shows control characters other than a newline as `\xNN`, so a name or value can't send escape sequences to the terminal. */
+const NAMED_ESCAPES: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' };
+
+/**
+ * Shows a line break, a carriage return, and a tab as `\n`, `\r`, and `\t`, and every other control character as
+ * `\xNN`. A variable stays on one table row, and a name or value can't send escape sequences to the terminal.
+ */
 const escapeControlChars = (text: string) =>
-	text.replace(/\p{Cc}/gu, (char) => (char === '\n' ? char : `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`));
+	text.replace(/\p{Cc}/gu, (char) => NAMED_ESCAPES[char] ?? `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
 
 /** A table of names, types, and plain values. A secret's value is never shown. */
 export function renderEnvVarTable(envVars: PlatformEnvVar[]): string {

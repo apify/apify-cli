@@ -140,7 +140,7 @@ describe('apify env ls', () => {
 	});
 
 	describe('with control characters in a name and a value', () => {
-		const value = 'a\u001b[2Jb\u009bc\td\ne';
+		const value = 'a\u001b[2Jb\u009bc\td\ne\r\nf';
 
 		beforeEach(() => {
 			envPlatform.state.actors[0].versions[0].envVars.push({ name: 'BELL\u0007', value });
@@ -150,9 +150,9 @@ describe('apify env ls', () => {
 			await testRunCommand(EnvLsCommand, { flags_dir: actorDir });
 
 			const table = logMessages.log.join('\n');
-			expect(table).toContain('a\\x1b[2Jb\\x9bc\\x09d');
+			expect(table).toContain('a\\x1b[2Jb\\x9bc\\td\\ne\\r\\nf');
 			expect(table).toContain('BELL\\x07');
-			for (const raw of ['\u001b[2J', '\u009b', '\t', '\u0007']) {
+			for (const raw of ['\u001b[2J', '\u009b', '\t', '\r', '\u0007']) {
 				expect(table).not.toContain(raw);
 			}
 		});
@@ -165,6 +165,50 @@ describe('apify env ls', () => {
 				isSecret: false,
 				value,
 			});
+		});
+	});
+
+	describe('with a line break in a name and a value', () => {
+		const tableWith = async (envVar: { name: string; value: string }) => {
+			envPlatform.state.actors[0].versions[0].envVars = [envVar];
+			await testRunCommand(EnvLsCommand, { flags_dir: actorDir });
+
+			return logMessages.log.join('\n');
+		};
+
+		it('shows the line break as \\n and keeps the variable on one table row', async () => {
+			const table = await tableWith({ name: 'DOMAINS', value: 'example.com\nexample.org' });
+
+			expect(table.split('\n').filter((line) => line.includes('example'))).toEqual([
+				expect.stringMatching(/DOMAINS.*plain.*example\.com\\nexample\.org/),
+			]);
+		});
+
+		it.each([
+			['a Windows line break', 'one\r\ntwo', 'one\\r\\ntwo'],
+			['a lone carriage return', 'one\rtwo', 'one\\rtwo'],
+			['a tab', 'one\ttwo', 'one\\ttwo'],
+			['ESC', 'one\u001b[31mtwo', 'one\\x1b[31mtwo'],
+		])('shows %s as an escape', async (_, value, shown) => {
+			const table = await tableWith({ name: 'VALUE', value });
+
+			expect(table).toContain(shown);
+			expect(table).not.toContain(value);
+		});
+
+		it('escapes a line break in a name', async () => {
+			const table = await tableWith({ name: 'TWO\nLINES', value: 'x' });
+
+			expect(table).toMatch(/TWO\\nLINES.*plain.*x/);
+		});
+
+		it('keeps the exact value in --json', async () => {
+			const value = 'one\ntwo\r\nthree\tfour';
+			envPlatform.state.actors[0].versions[0].envVars = [{ name: 'VALUE', value }];
+
+			await testRunCommand(EnvLsCommand, { flags_dir: actorDir, flags_json: true });
+
+			expect(JSON.parse(logMessages.log.join('\n')).envVars).toEqual([{ name: 'VALUE', isSecret: false, value }]);
 		});
 	});
 
