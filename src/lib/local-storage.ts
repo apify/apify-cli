@@ -14,17 +14,33 @@ import { pipeline } from 'node:stream/promises';
 
 import mime from 'mime';
 
-import { deleteKvsRecord, encodeRecordKey, readKvsRecordMetadata, writeKvsRecord } from './kvs-metadata.js';
+import {
+	deleteKvsRecord,
+	encodeRecordKey,
+	readKvsRecordMetadata,
+	readKvsSidecar,
+	RECORD_METADATA_SUFFIX,
+	writeKvsRecord,
+} from './kvs-metadata.js';
 import { getLocalDatasetPath, getLocalKeyValueStorePath } from './utils.js';
 
 const METADATA_FILE = '__metadata__.json';
+
+// The CLI binds INPUT to `INPUT.json` through the sidecar's `filename`, so the sidecar name alone doesn't tell.
+const sidecarValueFile = (storePath: string, sidecar: string) =>
+	readKvsSidecar(storePath, sidecar)?.filename ?? sidecar.slice(0, -RECORD_METADATA_SUFFIX.length);
 
 // shortcut: JS SDK 3 layout support; remove once JS SDK 3 Actors no longer need to be supported.
 /** A JS SDK 3 store has no `__metadata__.json` and at least one record without a sidecar. */
 const isSdk3Store = (storePath: string) => {
 	const files = existsSync(storePath) ? readdirSync(storePath) : [];
 	if (files.includes(METADATA_FILE)) return false;
-	return files.some((file) => !file.endsWith(METADATA_FILE) && !files.includes(`${file}.${METADATA_FILE}`));
+	const bound = new Set(
+		files
+			.filter((file) => file.endsWith(RECORD_METADATA_SUFFIX))
+			.map((sidecar) => sidecarValueFile(storePath, sidecar)),
+	);
+	return files.some((file) => !file.endsWith(METADATA_FILE) && !bound.has(file));
 };
 
 const isSdk3RecordFile = (file: string, encoded: string) =>

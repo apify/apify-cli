@@ -24,5 +24,10 @@ export default defineConfig({
 			APIFY_NO_LOGS_IN_TESTS: '1',
 		},
 		retry: 3,
+		reporters: [
+			'default',
+			...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []),
+			'./test/__setup__/retried-attempts-reporter.ts',
+		],
 	},
 });

@@ -146,6 +146,7 @@ describe('apify create', () => {
 		expect(output.nextSteps[0]).toBe(`cd "${actName}"`);
 		expect(output.nextSteps).toContain('apify run');
 		expect(output.postCreate).toBeNull();
+		expect(output.warnings).toEqual([]);
 		expect(output.gitRepositoryInitialized).toBe(false);
 	});
 
