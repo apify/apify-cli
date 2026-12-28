@@ -49,7 +49,7 @@ beforeEach(() => {
 				{ versionNumber: '1.2', envVars: [] },
 			],
 		},
-		{ id: 'actor-2', username: 'someone', name: 'shared-actor', versions: [{ versionNumber: '0.0', envVars: [] }] },
+		{ id: 'actor-2', username: 'someone', name: 'shared-actor', versions: [{ versionNumber: '3.1', envVars: [] }] },
 		{ id: 'actor-3', username: 'tester', name: 'empty-actor', versions: [] },
 	);
 });
@@ -127,7 +127,6 @@ describe('resolveEnvTarget', () => {
 		const target = await resolveEnvTarget({ dir: root, actor: 'actor-2' });
 
 		expect(target.actorLabel).toBe('someone/shared-actor');
-		expect(target.versionSource).toBe('default');
 		expect(target.actorConfig).toBeUndefined();
 		expect(getCurrentUserInfo).not.toHaveBeenCalled();
 	});
@@ -153,14 +152,47 @@ describe('resolveEnvTarget', () => {
 		const target = await resolveEnvTarget({ dir: root, actor: 'someone/shared-actor' });
 
 		expect(target.actor.id).toBe('actor-2');
-		expect(target.versionNumber).toBe('0.0');
+		expect(target.versionNumber).toBe('3.1');
 		expect(target.actorConfig).toBeUndefined();
 	});
 
 	it('works with --actor when the directory holds no Actor', async () => {
-		const target = await resolveEnvTarget({ actor: 'actor-1' });
+		const target = await resolveEnvTarget({ actor: 'actor-2' });
 
 		expect(target.actorDir).toBe(process.cwd());
+	});
+
+	it('uses the only version of the Actor with --actor, also when it is not 0.0', async () => {
+		const target = await resolveEnvTarget({ dir: root, actor: 'someone/shared-actor' });
+
+		expect(target.versionNumber).toBe('3.1');
+		expect(target.versionSource).toBe('only-version');
+	});
+
+	it('takes --version with --actor when the Actor has several versions', async () => {
+		const target = await resolveEnvTarget({ dir: root, actor: 'tester/my-actor', version: '1.2' });
+
+		expect(target.versionNumber).toBe('1.2');
+		expect(target.versionSource).toBe('flag');
+	});
+
+	it('prefers --version over the only version of the Actor', async () => {
+		await expectFailure(
+			resolveEnvTarget({ dir: root, actor: 'someone/shared-actor', version: '0.0' }),
+			"Version 0.0 doesn't exist on Actor someone/shared-actor. Its versions: 3.1. Pass --version <number>.",
+			250,
+		);
+	});
+
+	it('keeps the 0.0 default without --actor, also when the Actor has one other version', async () => {
+		envPlatform.state.actors[0].versions = [{ versionNumber: '1.2', envVars: [] }];
+		writeActorJson(root, { name: 'my-actor' });
+
+		await expectFailure(
+			resolveEnvTarget({ dir: root }),
+			"Version 0.0 doesn't exist on Actor tester/my-actor. Its versions: 1.2. Pass --version <number>.",
+			250,
+		);
 	});
 
 	it('returns a version client for the target', async () => {
@@ -306,6 +338,16 @@ describe('resolveEnvTarget', () => {
 				resolveEnvTarget({ dir: root }),
 				"Version 2.0 doesn't exist on Actor tester/my-actor (taken from .actor/actor.json). Its versions: 0.0, 1.2. Pass --version <number>.",
 				250,
+			);
+		});
+
+		it('asks for --version when the --actor Actor has several versions', async () => {
+			writeActorJson(root, { name: 'my-actor', version: '1.2' });
+
+			await expectFailure(
+				resolveEnvTarget({ dir: root, actor: 'tester/my-actor' }),
+				'Actor tester/my-actor has several versions: 0.0, 1.2. Pass --version <number>.',
+				5,
 			);
 		});
 

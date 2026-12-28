@@ -14,7 +14,7 @@ export const envTargetFlags = {
 	}),
 	version: Flags.string({
 		char: 'v',
-		description: `Actor version. Defaults to "version" in '${LOCAL_CONFIG_PATH}', then to 0.0.`,
+		description: `Actor version. In an Actor directory it defaults to "version" in '${LOCAL_CONFIG_PATH}', then to 0.0. With --actor it defaults to the Actor's only version; pass it when the Actor has several.`,
 		required: false,
 	}),
 };

@@ -1345,8 +1345,10 @@ FLAGS
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
-  -v, --version=<value>  Actor version. Defaults to "version"
-                         in '.actor/actor.json', then to 0.0.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
 ```
 
 ##### `apify env set`
@@ -1381,8 +1383,10 @@ FLAGS
       --secret           Store the value as a secret, which no
                          one can read back. New env vars are secrets anyway, so use
                          it to turn an existing plain env var into a secret.
-  -v, --version=<value>  Actor version. Defaults to "version"
-                         in '.actor/actor.json', then to 0.0.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
 ```
 
 ##### `apify env rm`
@@ -1407,8 +1411,10 @@ FLAGS
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
-  -v, --version=<value>  Actor version. Defaults to "version"
-                         in '.actor/actor.json', then to 0.0.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
   -y, --yes              Answer "yes" to all prompts.
 ```
 
@@ -1438,8 +1444,10 @@ FLAGS
                          command, by name or user ID. See "apify auth list".
       --prune            Also delete variables on the platform
                          that aren't in .env.
-  -v, --version=<value>  Actor version. Defaults to "version"
-                         in '.actor/actor.json', then to 0.0.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
   -y, --yes              Answer "yes" to all prompts.
 ```
 
@@ -1465,8 +1473,10 @@ FLAGS
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
-  -v, --version=<value>  Actor version. Defaults to "version"
-                         in '.actor/actor.json', then to 0.0.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
   -y, --yes              Answer "yes" to all prompts.
 ```
 

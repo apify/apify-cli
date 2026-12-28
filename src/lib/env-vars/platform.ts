@@ -42,8 +42,8 @@ export async function getPlatformEnvVar(target: EnvTarget, name: string): Promis
 }
 
 /**
- * The write functions return or throw the API error unchanged. Callers print only `err.message`: a network error
- * carries the request body, and so the value, in `config.data`.
+ * The write functions return or throw the API error unchanged. Callers print only `err.message`, so nothing else the
+ * error carries can reach the output.
  */
 export async function createPlatformEnvVar(target: EnvTarget, { name, value, isSecret }: PlatformEnvVarWrite) {
 	await versionClientFor(target).envVars().create({ name, value, isSecret });
