@@ -1,4 +1,4 @@
-import type { ActorEnvironmentVariable } from 'apify-client';
+import type { EnvVar } from 'apify-client';
 
 import { envFail } from './errors.js';
 import type { EnvTarget } from './target.js';
@@ -21,7 +21,7 @@ export interface PlatformEnvVarWrite {
 const MAX_ENV_VAR_NAME_LENGTH = 100;
 const MAX_ENV_VAR_VALUE_LENGTH = 50_000;
 
-const toPlatformEnvVar = (item: ActorEnvironmentVariable): PlatformEnvVar => ({
+const toPlatformEnvVar = (item: EnvVar): PlatformEnvVar => ({
 	name: item.name!,
 	isSecret: Boolean(item.isSecret),
 	...(item.isSecret ? {} : { value: item.value ?? '' }),
