@@ -408,7 +408,7 @@ describe('apify env set', () => {
 		await testRunCommand(EnvSetCommand, { args_name: 'X\n✔ Forged', flags_dir: actorDir });
 
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'X\n✔ Forged', value: SECRET_VALUE, isSecret: true });
-		expect(logMessages.log.join('\n')).toContain('Created X\\x0a✔ Forged (secret) on tester/my-actor version 0.0.');
+		expect(logMessages.log.join('\n')).toContain('Created X\\n✔ Forged (secret) on tester/my-actor version 0.0.');
 		expect(`${logMessages.log.join('\n')}\n${logMessages.error.join('\n')}`).not.toContain('\n✔ Forged');
 	});
 
@@ -432,6 +432,22 @@ describe('apify env set', () => {
 
 		expect(envPlatform.writes).toEqual([{ method: 'create', actorId: 'actor-1', version: '1.0', name: 'NEW_VAR' }]);
 		expect(logMessages.error.join('\n')).toContain('apify builds create tester/my-actor --version 1.0');
+	});
+
+	it('stops with --actor when the Actor has several versions, before it asks for the value or writes', async () => {
+		envPlatform.state.actors[0].versions.push({ versionNumber: '1.0', envVars: [] });
+		stdin.isTTY = true;
+
+		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_actor: 'tester/my-actor' });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			'Actor tester/my-actor has several versions: 0.0, 1.0. Pass --version <number>.',
+		);
+		expect(maskedInput).not.toHaveBeenCalled();
+		expect(userInput).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+		expect(logMessages.log).toEqual([]);
 	});
 
 	it('masks the prompt in a terminal when the variable stays secret, also without --secret', async () => {

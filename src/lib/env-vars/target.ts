@@ -29,7 +29,8 @@ export interface EnvTarget {
 	/** `username/name`, for messages and --json. */
 	actorLabel: string;
 	versionNumber: string;
-	versionSource: 'flag' | 'actor.json' | 'default';
+	/** `only-version`: with --actor and no --version, the Actor's only version. */
+	versionSource: 'flag' | 'actor.json' | 'only-version' | 'default';
 	/** `.actor/actor.json` (or a legacy apify.json) when the Actor came from it; undefined with --actor. */
 	actorConfig?: Record<string, unknown>;
 }
@@ -105,8 +106,7 @@ export async function resolveEnvTarget(flags: EnvTargetFlags): Promise<EnvTarget
 	};
 
 	let actor: ActorResource;
-	let versionNumber: string;
-	let versionSource: EnvTarget['versionSource'];
+	let configVersion = '';
 
 	if (actorConfig) {
 		const username = await me();
@@ -120,17 +120,33 @@ export async function resolveEnvTarget(flags: EnvTargetFlags): Promise<EnvTarget
 
 		actor = found;
 		// A legacy apify.json can hold an object in "version", so only a string counts.
-		const configVersion = typeof actorConfig.version === 'string' && actorConfig.version ? actorConfig.version : '';
-		versionNumber = flags.version || configVersion || DEFAULT_VERSION_NUMBER;
-		versionSource = flags.version ? 'flag' : configVersion ? 'actor.json' : 'default';
+		configVersion = typeof actorConfig.version === 'string' ? actorConfig.version : '';
 	} else {
 		actor = await findActorByFlag(client, flags.actor!, me);
-		versionNumber = flags.version || DEFAULT_VERSION_NUMBER;
-		versionSource = flags.version ? 'flag' : 'default';
 	}
 
 	const actorLabel = `${actor.username}/${actor.name}`;
 	const versions = (actor.versions ?? []).map((version) => version.versionNumber);
+
+	let versionNumber: string;
+	let versionSource: EnvTarget['versionSource'];
+
+	if (flags.version) {
+		versionNumber = flags.version;
+		versionSource = 'flag';
+	} else if (actorConfig) {
+		// The version `apify push` writes to.
+		versionNumber = configVersion || DEFAULT_VERSION_NUMBER;
+		versionSource = configVersion ? 'actor.json' : 'default';
+	} else if (versions.length === 1) {
+		[versionNumber] = versions;
+		versionSource = 'only-version';
+	} else if (versions.length > 1) {
+		envFail(`Actor ${actorLabel} has several versions: ${versions.join(', ')}. Pass --version <number>.`);
+	} else {
+		versionNumber = DEFAULT_VERSION_NUMBER;
+		versionSource = 'default';
+	}
 
 	if (!versions.includes(versionNumber)) {
 		const sourceHint = versionSource === 'actor.json' ? ' (taken from .actor/actor.json)' : '';
