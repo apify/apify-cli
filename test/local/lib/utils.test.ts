@@ -10,7 +10,6 @@ import { ensureFolderExistsSync } from '../../../src/lib/files.js';
 import { inputFileRegExp } from '../../../src/lib/input-key.js';
 import { createActZip, downloadAndUnzip, getActorLocalFilePaths } from '../../../src/lib/utils.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
-import { withRetries } from '../../__setup__/hooks/withRetries.js';
 
 const TEST_DIR = 'my-test-dir';
 const FOLDERS = ['my_test', 'my_test/test_in_test', 'my_next_test', '.dot_test'];
@@ -68,18 +67,8 @@ describe('Utils', () => {
 			const pathsToZip = await getActorLocalFilePaths(tmpPath);
 			await createActZip(zipName, pathsToZip, tmpPath);
 
-			// Unzip with same command as on Apify worker
-			// Add in some retries for when the FS is slow to update
-			await withRetries(
-				async () => {
-					await execWithLog({
-						cmd: 'unzip',
-						args: ['-oq', zipName, '-d', tempFolder],
-					});
-				},
-				3,
-				20,
-			);
+			// Not the `unzip` binary: Windows runners no longer have one.
+			new AdmZip(readFileSync(zipName)).extractAllTo(tempFolder, true);
 
 			FOLDERS.forEach((folder) => expect(existsSync(join(tempFolder, folder))).toBeTruthy());
 			FOLDERS_TO_IGNORE.forEach((folder) => expect(existsSync(join(tempFolder, folder))).toBeFalsy());
