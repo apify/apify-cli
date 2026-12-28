@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildNextSteps, formatCreateSuccessMessage } from '../../../src/lib/create-utils.js';
+import {
+	buildNextSteps,
+	checkInstallScripts,
+	checkNodeEngines,
+	formatCreateSuccessMessage,
+} from '../../../src/lib/create-utils.js';
 
 describe('formatCreateSuccessMessage', () => {
 	const base = { actorName: 'my-scraper', dependenciesInstalled: true };
@@ -82,5 +87,56 @@ describe('buildNextSteps', () => {
 		});
 
 		expect(steps).toEqual(['cd "my-scraper"', 'npm install', 'apify run --server']);
+	});
+});
+
+describe('checkNodeEngines', () => {
+	it('warns when the Node.js on PATH is outside the template range', () => {
+		const message = checkNodeEngines('v20.20.2', '>=22');
+
+		expect(message).toContain('>=22');
+		expect(message).toContain('v20.20.2');
+	});
+
+	it('stays quiet when the version matches', () => {
+		expect(checkNodeEngines('v24.1.0', '>=22')).toBeNull();
+		expect(checkNodeEngines('v24.0.0-rc.1', '>=22')).toBeNull();
+	});
+
+	// A template without engines, or with a range semver can't read, says nothing about the version.
+	it('stays quiet without a usable range', () => {
+		expect(checkNodeEngines('v20.20.2', undefined)).toBeNull();
+		expect(checkNodeEngines('v20.20.2', 'not a range')).toBeNull();
+	});
+});
+
+describe('checkInstallScripts', () => {
+	// npm 11.16 and 11.20 word the same warning differently.
+	it.each([
+		'npm warn allow-scripts 2 packages have install scripts not yet covered by allowScripts:',
+		'npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:',
+	])('warns when npm skipped unapproved install scripts: %s', (header) => {
+		const npmOutput = [header, '  esbuild@0.28.2 (postinstall: node install.js)', 'added 312 packages in 9s'].join(
+			'\n',
+		);
+
+		expect(checkInstallScripts(npmOutput)).toContain('Approve them');
+	});
+
+	it('stays quiet on a clean install', () => {
+		expect(checkInstallScripts('added 312 packages in 9s')).toBeNull();
+	});
+});
+
+describe('formatCreateSuccessMessage with warnings', () => {
+	it('qualifies the headline when the scaffold may not run', () => {
+		const message = formatCreateSuccessMessage({
+			actorName: 'my-scraper',
+			dependenciesInstalled: true,
+			hasWarnings: true,
+		});
+
+		expect(message).not.toContain('created successfully');
+		expect(message).toContain('warnings above');
 	});
 });
