@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.15.0](https://github.com/apify/apify-cli/releases/tag/v1.15.0) (2026-12-10)
+
+### 🚀 Features
+
+- **feedback:** Add apify feedback command ([#1645](https://github.com/apify/apify-cli/pull/1645)) ([f92a877](https://github.com/apify/apify-cli/commit/f92a877b2c8db06c96d7d3d938a28358c7c37676)) by [@patrikbraborec](https://github.com/patrikbraborec)
+
+### 🐛 Bug Fixes
+
+- **pull:** Reject Git metadata paths in pulled Actor files ([#1639](https://github.com/apify/apify-cli/pull/1639)) ([22f43fa](https://github.com/apify/apify-cli/commit/22f43faa62ab955d6481806ea07e7fc1bd753170)) by [@l2ysho](https://github.com/l2ysho)
+- Read and write local Actor storage in the default folders by removing memory-storage ([#1673](https://github.com/apify/apify-cli/pull/1673)) ([d01bf3d](https://github.com/apify/apify-cli/commit/d01bf3d16033fccdb8d9923e465c993b6d711651)) by [@ligockym](https://github.com/ligockym), closes [#1668](https://github.com/apify/apify-cli/issues/1668)
+- Write CLI state files atomically ([#1667](https://github.com/apify/apify-cli/pull/1667)) ([fb043a5](https://github.com/apify/apify-cli/commit/fb043a512efb947da3e338fe66b9e8e73d09800a)) by [@ligockym](https://github.com/ligockym)
+- **push:** Keep Apify Console env vars when environmentVariables is empty ([#1595](https://github.com/apify/apify-cli/pull/1595)) ([3311c9b](https://github.com/apify/apify-cli/commit/3311c9b24c6b66fb0c43ac2a239865a148fe8e47)) by [@kuntal1461](https://github.com/kuntal1461), closes [#1566](https://github.com/apify/apify-cli/issues/1566)
+- Keep SDK 4 layout when the store only holds the CLI-written INPUT ([#1677](https://github.com/apify/apify-cli/pull/1677)) ([78efdac](https://github.com/apify/apify-cli/commit/78efdac0b7fd7239c74d2645befe673c6c3e198e)) by [@ligockym](https://github.com/ligockym)
+
+
 ## [1.14.0](https://github.com/apify/apify-cli/releases/tag/v1.14.0) (2026-11-23)
 
 ### 🚀 Features
