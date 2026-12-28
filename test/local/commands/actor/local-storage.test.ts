@@ -5,8 +5,14 @@ import { ActorPushDataCommand } from '../../../../src/commands/actor/push-data.j
 import { ActorSetValueCommand } from '../../../../src/commands/actor/set-value.js';
 import { outputRecordFromDefaultStore, setRecordInDefaultStore } from '../../../../src/lib/actor.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { readStdin } from '../../../../src/lib/commands/read-stdin.js';
 import { writeKvsRecord } from '../../../../src/lib/kvs-metadata.js';
 import { useTempPath } from '../../../__setup__/hooks/useTempPath.js';
+
+vitest.mock('../../../../src/lib/commands/read-stdin.js', async (importOriginal) => ({
+	...(await importOriginal()),
+	readStdin: vitest.fn(),
+}));
 
 const { beforeAllCalls, afterAllCalls, joinPath } = useTempPath('local-storage', {
 	create: true,
@@ -122,6 +128,14 @@ describe('local actor storage commands', () => {
 			expect(readdirSync(kvs).filter((file) => file.startsWith('A'))).toEqual([]);
 		});
 
+		it('deletes a record when set-value gets no value and nothing on stdin', async () => {
+			const { kvs } = useStorage(fixture);
+			vitest.mocked(readStdin).mockResolvedValueOnce(undefined);
+			await testRunCommand(ActorSetValueCommand, { args_key: 'A' });
+			expect(await getValue('A')).toBe('');
+			expect(readdirSync(kvs).filter((file) => file.startsWith('A'))).toEqual([]);
+		});
+
 		it('appends push-data after the SDK items and bumps the count', async () => {
 			const { ds } = useStorage(fixture);
 			await testRunCommand(ActorPushDataCommand, {
@@ -179,6 +193,24 @@ describe('local actor storage commands', () => {
 
 		await testRunCommand(ActorSetValueCommand, { args_key: 'T', args_value: 'x', flags_contentType: 'text/plain' });
 		expect(readFileSync(join(kvs, 'T.txt'), 'utf8')).toBe('x');
+	});
+
+	it('uses the SDK 4 layout when the store only holds the INPUT that apify run wrote', async () => {
+		const { kvs } = useStorage();
+		mkdirSync(kvs, { recursive: true });
+		await writeKvsRecord({
+			storePath: kvs,
+			key: 'INPUT',
+			fileName: 'INPUT.json',
+			contentType: 'application/json',
+			body: '{}',
+		});
+		await testRunCommand(ActorSetValueCommand, {
+			args_key: 'OUT',
+			args_value: '{"ok":true}',
+		});
+		expect(readdirSync(kvs).sort()).toEqual(['INPUT.__metadata__.json', 'INPUT.json', 'OUT', 'OUT.__metadata__.json']);
+		expect(JSON.parse(await getValue('INPUT'))).toEqual({});
 	});
 
 	it('leaves the SDK 4 record "B.json" alone when deleting the missing key "B"', async () => {

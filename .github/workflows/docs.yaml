@@ -60,12 +60,14 @@ jobs:
               with:
                   path: ./website/build
 
-    # The service account token is only used in jobs that do not run the docs toolchain.
+    # The app tokens are only used in jobs that do not run the docs toolchain.
     commit:
         needs: build
 
         permissions:
             contents: read
+            # For the Open Source Release Bot token.
+            id-token: write
 
         runs-on: ubuntu-latest
         environment:
@@ -89,13 +91,21 @@ jobs:
               with:
                   name: docs-theme-update
 
+            - name: Get Open Source Release Bot token
+              id: app-token
+              uses: apify/actions/get-github-app-token@v1.15.0
+              with:
+                  app: apify-open-source-release-bot
+                  permissions: |
+                      contents: write
+
             - name: Commit the updated package(-lock).json
               uses: apify/actions/signed-commit@v1.6.2
               with:
                   message: "chore: Automatic theme updating workflow [skip ci]"
                   add: 'website/package.json pnpm-lock.yaml'
                   pull: '--rebase --autostash'
-                  github-token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  github-token: ${{ steps.app-token.outputs.token }}
 
     deploy:
         needs: build
@@ -116,11 +126,20 @@ jobs:
             - name: Deploy artifact to GitHub Pages
               uses: actions/deploy-pages@v5.0.1
 
+            - name: Get Docs Deployer token
+              id: app-token
+              uses: apify/actions/get-github-app-token@v1.15.0
+              with:
+                  app: apify-docs-deployer
+                  repositories: apify-docs-private
+                  permissions: |
+                      actions: write
+
             - name: Invalidate CloudFront cache
               run: |
                   gh workflow run invalidate-cloudfront.yml \
-                      --repo apify/apify-docs-private \
+                      --repo apify/apify-docs-private --ref main \
                       --field deployment=apify-docs
                   echo "✅ CloudFront cache invalidation workflow triggered successfully"
               env:
-                  GITHUB_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}

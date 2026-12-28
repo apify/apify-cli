@@ -2,7 +2,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 
-import type { Actor, ActorVersionClient, ApifyClient } from 'apify-client';
+import type { ActorResource, ActorVersionClient, ApifyClient } from 'apify-client';
 
 import { CommandExitCodes } from '../consts.js';
 import { findNearbyActorDirs, toPosixRelative } from '../find-actor-dirs.js';
@@ -104,7 +104,7 @@ export async function resolveEnvTarget(flags: EnvTargetFlags): Promise<EnvTarget
 		return userInfo.username || (userInfo.id as string);
 	};
 
-	let actor: Actor;
+	let actor: ActorResource;
 	let versionNumber: string;
 	let versionSource: EnvTarget['versionSource'];
 
