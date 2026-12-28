@@ -168,7 +168,7 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 					stdout: !json,
 				});
 			} catch (err) {
-				// Only the message: a network error carries the request body, and so the value.
+				// Only the message, so nothing else the error carries can reach the output.
 				const { message } = err as Error;
 				results.set(step.name, { ...step, result: 'failed', error: message });
 				simpleLog({ message: `${chalk.red('✘')} Couldn't ${text.failed} ${step.name}: ${message}`, stdout: !json });
