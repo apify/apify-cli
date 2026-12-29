@@ -126,7 +126,7 @@ describe('apify env set with a value on the command line', () => {
 	});
 
 	// The last one has 30 characters, the longest that still counts as a flag name.
-	const mistypedFlags = ['--secrte', '--no-secrte', '--user-agnet', '-s', '-S', `--typo-${'a'.repeat(23)}`];
+	const mistypedFlags = ['--secrte', '--no-secrte', '--user-agnet', '-s', '-S', '--typo-2', `--typo-${'a'.repeat(23)}`];
 
 	it.each(mistypedFlags)('still names the mistyped flag %s', async (flag) => {
 		const exitCode = await runApifyEntrypoint(['env', 'set', 'API_KEY', flag, ...ACTOR]);
