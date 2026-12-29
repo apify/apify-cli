@@ -122,6 +122,15 @@ describe('apify env', () => {
 		expect(apifyCommands).toContain(EnvIndexCommand);
 		expect(EnvIndexCommand.subcommands).toEqual(expect.arrayContaining([EnvSetCommand, EnvRmCommand]));
 	});
+
+	it('lists set and rm with one short line each in its help', () => {
+		registerCommandForHelpGeneration('apify', EnvIndexCommand);
+		const help = stripAnsi(renderHelpForCommand(EnvIndexCommand));
+
+		expect(help.replace(/\s+/g, ' ')).toContain(
+			'env set Creates or updates an env var on an Actor version. env rm Deletes an env var from an Actor version. EXAMPLES',
+		);
+	});
 });
 
 describe('apify env set', () => {

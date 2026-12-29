@@ -20,6 +20,8 @@ const YES_REQUIRED = 'apify env rm asks before it deletes anything. To delete wi
 export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 	static override name = 'rm' as const;
 
+	static override shortDescription = 'Deletes an env var from an Actor version.';
+
 	static override description =
 		'Deletes an env var from an Actor version. Rebuild the Actor before runs see the change.';
 

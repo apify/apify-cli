@@ -1305,14 +1305,8 @@ DESCRIPTION
 SUBCOMMANDS
   env ls   Lists the env vars of an Actor version on the Apify platform.
            Secret values stay hidden.
-  env set  Creates an env var on an Actor version, or updates it when it
-           exists. A new env var is a secret unless --plain is passed, and an
-           existing one keeps its type unless --plain or --secret is passed. The
-           value comes from a prompt or from standard input, never from an
-           argument, so it stays out of the shell history. Rebuild the Actor
-           before runs see the change.
-  env rm   Deletes an env var from an Actor version. Rebuild the Actor
-           before runs see the change.
+  env set  Creates or updates an env var on an Actor version.
+  env rm   Deletes an env var from an Actor version.
 ```
 
 ##### `apify env ls`

@@ -30,6 +30,8 @@ const VALUE_ON_COMMAND_LINE =
 export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override name = 'set' as const;
 
+	static override shortDescription = 'Creates or updates an env var on an Actor version.';
+
 	static override description =
 		'Creates an env var on an Actor version, or updates it when it exists. A new env var is a secret unless --plain is passed, and an existing one keeps its type unless --plain or --secret is passed. The value comes from a prompt or from standard input, never from an argument, so it stays out of the shell history. Rebuild the Actor before runs see the change.';
 
