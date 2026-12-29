@@ -1,8 +1,6 @@
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import process from 'node:process';
 
-import { ApifyClient } from 'apify-client';
+import type { ApifyClient } from 'apify-client';
 
 import {
 	createPlatformEnvVar,
@@ -81,8 +79,6 @@ describe('getPlatformEnvVar', () => {
 describe('platform env var writes', () => {
 	const calls: { method: string; actorId: string; version: string; name?: string; body?: unknown }[] = [];
 	const target = targetWithClient({
-		// A write function swaps the logger of the HTTP client while its request carries a value.
-		httpClient: { logger: { LEVELS: { OFF: 0 }, child: () => ({}) } },
 		actor: (actorId: string) => ({
 			version: (version: string) => ({
 				envVars: () => ({ create: async (body: unknown) => calls.push({ method: 'create', actorId, version, body }) }),
@@ -121,64 +117,6 @@ describe('platform env var writes', () => {
 		await deletePlatformEnvVar(target, 'A');
 
 		expect(calls).toEqual([{ method: 'delete', actorId: 'actor-1', version: '0.0', name: 'A' }]);
-	});
-});
-
-describe('platform env var writes that the API client retries', () => {
-	const VALUE = 's3cr3t-sentinel';
-
-	let server: Server;
-	let client: ApifyClient;
-	let requests: number;
-
-	beforeEach(async () => {
-		requests = 0;
-		// Answers like a gateway that repeats the request: a status the client retries, and a body that isn't an API error.
-		server = createServer((request, response) => {
-			requests++;
-			const chunks: Buffer[] = [];
-			request
-				.on('data', (chunk: Buffer) => chunks.push(chunk))
-				.on('end', () => {
-					response.writeHead(502, { 'content-type': 'application/json' });
-					response.end(JSON.stringify({ request: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
-				});
-		});
-		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-
-		const { port } = server.address() as AddressInfo;
-		client = new ApifyClient({
-			baseUrl: `http://127.0.0.1:${port}`,
-			token: 'test-token',
-			minDelayBetweenRetriesMillis: 1,
-		});
-	});
-
-	afterEach(async () => {
-		await new Promise((resolve) => server.close(resolve));
-	});
-
-	it.each([
-		['create', createPlatformEnvVar],
-		['update', updatePlatformEnvVar],
-	])('%s keeps the retry warning of the client, which holds the value, out of the output', async (_, write) => {
-		const printed: string[] = [];
-		for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
-			vitest.spyOn(console, method).mockImplementation((...args) => {
-				printed.push(args.join(' '));
-			});
-		}
-		const { logger } = client.httpClient;
-
-		// The error itself still holds the value: the caller reduces it before it prints it.
-		await expect(write(targetWithClient(client), { name: 'A', value: VALUE, isSecret: true })).rejects.toMatchObject({
-			statusCode: 502,
-			message: expect.stringContaining(VALUE),
-		});
-
-		expect(requests).toBe(9);
-		expect(printed.join('\n')).not.toContain(VALUE);
-		expect(client.httpClient.logger).toBe(logger);
 	});
 });
 

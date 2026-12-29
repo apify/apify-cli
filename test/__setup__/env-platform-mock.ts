@@ -80,8 +80,6 @@ export function createEnvPlatformMock() {
 	};
 
 	const client = {
-		// A write function swaps the logger of the HTTP client while its request carries a value.
-		httpClient: { logger: { LEVELS: { OFF: 0 }, child: () => ({}) } },
 		actor: (idOrName: string) => {
 			const actorOrThrow = () => {
 				const actor = findActor(idOrName);

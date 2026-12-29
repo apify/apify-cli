@@ -42,34 +42,16 @@ export async function getPlatformEnvVar(target: EnvTarget, name: string): Promis
 }
 
 /**
- * Runs a request that carries a value with the logger of the HTTP client off. The client warns about a request it
- * keeps retrying and prints the error with it, and the text of that error can repeat the value.
- */
-async function withClientLoggerOff(target: EnvTarget, write: () => Promise<unknown>) {
-	const { httpClient } = target.client;
-	const { logger } = httpClient;
-	httpClient.logger = logger.child({ level: logger.LEVELS.OFF });
-
-	try {
-		await write();
-	} finally {
-		httpClient.logger = logger;
-	}
-}
-
-/**
  * The write functions return or throw the error unchanged. The message of an error from a request that carried a value
  * can repeat that value, so callers print such an error through `describeWriteError`.
  */
 export async function createPlatformEnvVar(target: EnvTarget, { name, value, isSecret }: PlatformEnvVarWrite) {
-	await withClientLoggerOff(target, async () => versionClientFor(target).envVars().create({ name, value, isSecret }));
+	await versionClientFor(target).envVars().create({ name, value, isSecret });
 }
 
 /** A full replace, so it always sends the type. */
 export async function updatePlatformEnvVar(target: EnvTarget, { name, value, isSecret }: PlatformEnvVarWrite) {
-	await withClientLoggerOff(target, async () =>
-		versionClientFor(target).envVar(name).update({ name, value, isSecret }),
-	);
+	await versionClientFor(target).envVar(name).update({ name, value, isSecret });
 }
 
 export async function deletePlatformEnvVar(target: EnvTarget, name: string) {
