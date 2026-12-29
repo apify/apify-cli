@@ -13,7 +13,7 @@ import { fetchManifest } from '@apify/actor-templates';
 import { ACTOR_JOB_STATUSES, ACTOR_JOB_TYPES, ACTOR_SOURCE_TYPES, MAX_MULTIFILE_BYTES } from '@apify/consts';
 import { createHmacSignature } from '@apify/utilities';
 
-import { checkActorPaths, formatActorPathProblems } from '../../lib/actor-paths.js';
+import { checkActorPaths, checkStartScript, formatActorPathProblems } from '../../lib/actor-paths.js';
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { Flags } from '../../lib/command-framework/flags.js';
@@ -779,14 +779,15 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 		}
 
 		// The platform resolves these paths after the upload; a wrong one builds the wrong image or fails the build.
-		const pathProblems = checkActorPaths({
+		const pathOptions = {
 			actorDir,
 			uploadRoot,
 			uploadedFiles,
 			config: actorConfig,
 			// BuildKit reads the Dockerfile from the context, wherever the context lies.
 			dockerContextRoot: dockerContext.kind === 'none' ? undefined : dockerContext.contextRoot,
-		});
+		};
+		const pathProblems = checkActorPaths(pathOptions);
 		// A readme or changelog the platform cannot find only falls back to its default, so push goes on.
 		const pathWarnings = formatActorPathProblems(pathProblems, 'warning');
 		if (pathWarnings) warning({ message: pathWarnings });
@@ -794,6 +795,12 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 		if (pathErrors) {
 			error({ message: pathErrors });
 			process.exitCode = CommandExitCodes.InvalidActorJson;
+			return;
+		}
+		const startScriptError = checkStartScript(pathOptions);
+		if (startScriptError) {
+			error({ message: startScriptError });
+			process.exitCode = CommandExitCodes.InvalidInput;
 			return;
 		}
 

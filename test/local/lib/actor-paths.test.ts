@@ -1,7 +1,12 @@
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { type ActorPathProblem, checkActorPaths, formatActorPathProblems } from '../../../src/lib/actor-paths.js';
+import {
+	type ActorPathProblem,
+	checkActorPaths,
+	checkStartScript,
+	formatActorPathProblems,
+} from '../../../src/lib/actor-paths.js';
 import { resolveDockerContext } from '../../../src/lib/docker-context.js';
 import { getActorLocalFilePaths } from '../../../src/lib/utils.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
@@ -471,6 +476,83 @@ describe('checkActorPaths without dockerfile', () => {
 		});
 
 		expect(problems).toEqual([]);
+	});
+});
+
+describe('checkStartScript', () => {
+	const { tmpPath, beforeAllCalls, afterAllCalls } = useTempPath('actor-paths-start-script-test-dir', {
+		create: true,
+		remove: true,
+		cwd: false,
+		cwdParent: false,
+	});
+
+	let root: string;
+
+	beforeAll(async () => {
+		await beforeAllCalls();
+		root = realpathSync(tmpPath);
+	});
+
+	afterAll(async () => {
+		await afterAllCalls();
+	});
+
+	const check = async (
+		name: string,
+		files: Record<string, string>,
+		config: { dockerContextDir?: string; dockerfile?: string } = {},
+	) => {
+		const actorDir = join(root, name);
+		for (const [file, content] of Object.entries({ '.actor/actor.json': '{}', ...files })) {
+			mkdirSync(dirname(join(actorDir, file)), { recursive: true });
+			writeFileSync(join(actorDir, file), content);
+		}
+		const dockerContext = resolveDockerContext(actorDir, config.dockerContextDir);
+		return checkStartScript({
+			actorDir,
+			uploadRoot: actorDir,
+			uploadedFiles: await getActorLocalFilePaths(actorDir),
+			config,
+			dockerContextRoot: dockerContext.kind === 'within' ? dockerContext.contextRoot : undefined,
+		});
+	};
+
+	it('rejects a package.json without a start script', async () => {
+		expect(await check('no-start', { 'package.json': '{}', 'src/main.js': '' })).toBe(
+			'package.json needs a "start" script, e.g. "scripts": { "start": "node src/main.js" }, to run on the Apify platform without a Dockerfile.',
+		);
+	});
+
+	it.each([
+		['a start script', { 'package.json': '{"scripts": {"start": "node index.js"}}' }],
+		['server.js for npm to fall back to', { 'package.json': '{}', 'server.js': '' }],
+		['a default Dockerfile', { 'package.json': '{}', '.actor/Dockerfile': '' }],
+		['no package.json', { 'main.py': '' }],
+		['a broken package.json, which fails the build on its own', { 'package.json': '{' }],
+	])('accepts an Actor with %s', async (description, files: Record<string, string>) => {
+		expect(await check(`accepts-${description.replaceAll(' ', '-')}`, files)).toBeUndefined();
+	});
+
+	it('accepts an Actor with "dockerfile" set', async () => {
+		expect(
+			await check(
+				'dockerfile-set',
+				{ 'package.json': '{}', 'docker/Dockerfile': '' },
+				{ dockerfile: '../docker/Dockerfile' },
+			),
+		).toBeUndefined();
+	});
+
+	// checkActorPaths reports the built-in Dockerfile in such a context, so this check leaves it alone.
+	it('accepts an Actor whose Docker context is a subfolder', async () => {
+		expect(
+			await check(
+				'subfolder-context',
+				{ 'sub/package.json': '{}', 'package.json': '{}' },
+				{ dockerContextDir: '../sub' },
+			),
+		).toBeUndefined();
 	});
 });
 

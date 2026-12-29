@@ -261,6 +261,20 @@ describe('apify push with file paths in actor.json', () => {
 		expect(versionUpdate).toHaveBeenCalledTimes(1);
 	});
 
+	it('stops when package.json has no start script for the built-in Dockerfile', async () => {
+		await rm(joinPath('Dockerfile'));
+		await write('package.json', '{}');
+		await writeActorConfig({});
+
+		await testRunCommand(ActorsPushCommand, {});
+
+		expect(commandProcess.exitCode).toBe(CommandExitCodes.InvalidInput);
+		expect(logMessages.error.join('\n')).toContain(
+			'package.json needs a "start" script, e.g. "scripts": { "start": "node src/main.js" }, to run on the Apify platform without a Dockerfile.',
+		);
+		expect(versionUpdate).not.toHaveBeenCalled();
+	});
+
 	it('pushes with a default .actor/Dockerfile inside the Docker context', async () => {
 		await write('.actor/Dockerfile', 'FROM apify/actor-node:20\n');
 		await writeActorConfig({ dockerContextDir: '.' });
