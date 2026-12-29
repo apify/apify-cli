@@ -450,6 +450,43 @@ describe('apify env set', () => {
 		expect(logMessages.log).toEqual([]);
 	});
 
+	it.each([
+		['a new variable', 'NEW_VAR'],
+		['an existing variable', 'API_KEY'],
+	])('stops on an empty --actor before any request, with a piped value for %s', async (_, name) => {
+		const instance = await testRunCommand(EnvSetCommand, { args_name: name, flags_dir: actorDir, flags_actor: '' });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			'--actor is empty. If the value comes from a shell variable, make sure the variable is set.',
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+		expect(envVarsOnPlatform()).toEqual([
+			{ name: 'LOG_LEVEL', value: 'debug', isSecret: false },
+			{ name: 'API_KEY', value: 'old-secret', isSecret: true },
+		]);
+		expectNoValue(instance);
+	});
+
+	it.each([
+		['empty', ''],
+		['only whitespace', '  '],
+	])('stops on a --version that is %s before any request, and before it asks for the value', async (_, version) => {
+		stdin.isTTY = true;
+
+		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, flags_version: version });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			'--version is empty. If the value comes from a shell variable, make sure the variable is set.',
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(maskedInput).not.toHaveBeenCalled();
+		expect(userInput).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+	});
+
 	it('masks the prompt in a terminal when the variable stays secret, also without --secret', async () => {
 		stdin.isTTY = true;
 

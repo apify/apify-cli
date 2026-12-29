@@ -93,6 +93,13 @@ async function findActorByFlag(client: ApifyClient, actorFlag: string, me: () =>
  * `.actor/actor.json`. Local checks run before the login, as in `apify push`. Never prints anything.
  */
 export async function resolveEnvTarget(flags: EnvTargetFlags): Promise<EnvTarget> {
+	// An empty value would otherwise fall back to the Actor of the local folder or to the default version.
+	for (const flag of ['actor', 'version'] as const) {
+		if (flags[flag] !== undefined && !flags[flag].trim()) {
+			envFail(`--${flag} is empty. If the value comes from a shell variable, make sure the variable is set.`);
+		}
+	}
+
 	const actorDir = resolve(process.cwd(), flags.dir ?? '.');
 	assertDirectory(actorDir);
 

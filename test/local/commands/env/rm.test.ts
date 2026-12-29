@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { parseArgs } from 'node:util';
 
 import { EnvRmCommand } from '../../../../src/commands/env/rm.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
@@ -82,6 +83,15 @@ const expectNoSecretValue = (instance: unknown) => {
 	expect(JSON.stringify((instance as Record<string, unknown>).telemetryData)).not.toContain(SECRET_VALUE);
 };
 
+// Parses the arguments the way the entrypoint does, so a test covers how they reach the command.
+const runWithArguments = async (args: string[]) => {
+	const instance = new EnvRmCommand('apify', 'env rm', 'env');
+	instance['skipTelemetry'] = true;
+	instance['skipNotices'] = true;
+
+	await instance['_run'](parseArgs({ ...instance['_buildParseArgsOption'](), args }));
+};
+
 describe('apify env rm', () => {
 	it('deletes a variable with --yes', async () => {
 		const instance = await testRunCommand(EnvRmCommand, { args_name: 'API_KEY', flags_dir: actorDir, flags_yes: true });
@@ -151,6 +161,45 @@ describe('apify env rm', () => {
 		);
 		expect(yesNoConfirm).not.toHaveBeenCalled();
 		expect(envPlatform.writes).toEqual([]);
+		expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
+	});
+
+	it.each([
+		['empty', ''],
+		['only whitespace', ' \t'],
+	])(
+		'stops on an --actor that is %s before any request, and deletes nothing from the local Actor',
+		async (_, actor) => {
+			await testRunCommand(EnvRmCommand, {
+				args_name: 'API_KEY',
+				flags_dir: actorDir,
+				flags_actor: actor,
+				flags_yes: true,
+			});
+
+			expect(process.exitCode).toBe(5);
+			expect(logMessages.error.join('\n')).toContain(
+				'--actor is empty. If the value comes from a shell variable, make sure the variable is set.',
+			);
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+			expect(envPlatform.writes).toEqual([]);
+			expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
+		},
+	);
+
+	it.each([
+		['--actor', ['--actor', '']],
+		['--actor', ['--actor=']],
+		['--version', ['--version', '']],
+		['--version', ['--version=']],
+	])('stops on an empty %s passed as %j', async (flag, flagArguments) => {
+		await runWithArguments(['API_KEY', '--dir', actorDir, '--yes', ...flagArguments]);
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			`${flag} is empty. If the value comes from a shell variable, make sure the variable is set.`,
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
 		expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
 	});
 

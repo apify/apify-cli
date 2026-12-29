@@ -223,6 +223,22 @@ describe('resolveEnvTarget', () => {
 			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
 		});
 
+		it.each([
+			['an empty --actor', { actor: '' }, '--actor'],
+			['an --actor of only whitespace', { actor: ' \t' }, '--actor'],
+			['an empty --version', { version: '' }, '--version'],
+			['a --version of only whitespace', { version: ' \t' }, '--version'],
+		])('fails on %s before logging in, also in an Actor folder', async (_, flags, flag) => {
+			writeActorJson(root, { name: 'my-actor' });
+
+			await expectFailure(
+				resolveEnvTarget({ dir: root, ...flags }),
+				`${flag} is empty. If the value comes from a shell variable, make sure the variable is set.`,
+				5,
+			);
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		});
+
 		it('fails when --dir does not exist', async () => {
 			const dir = join(root, 'missing');
 
