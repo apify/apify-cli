@@ -112,6 +112,19 @@ describe('apify env set with a value on the command line', () => {
 		expect(envVarsOf('0.0')).toEqual([{ name: 'API_KEY', value: 'old-secret', isSecret: true }]);
 	});
 
+	// A lone "-" doesn't stand for standard input here. The second name holds a value, which must not be printed either.
+	it.each(['API_KEY', 'NAME=secretpart'])('gives a lone "-" after the name %s the same answer', async (name) => {
+		const exitCode = await runApifyEntrypoint(['env', 'set', name, '-', ...ACTOR]);
+
+		expect(exitCode).toBe(5);
+		expect(logMessages.log).toEqual([]);
+		expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([VALUE_ON_COMMAND_LINE]);
+		expect(printed()).not.toContain('secretpart');
+		expect(readFileSync(TELEMETRY_FILE_PATH(), 'utf-8')).not.toContain('secretpart');
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+	});
+
 	// The last one has 30 characters, the longest that still counts as a flag name.
 	const mistypedFlags = ['--secrte', '--no-secrte', '--user-agnet', '-s', '-S', `--typo-${'a'.repeat(23)}`];
 
@@ -181,7 +194,6 @@ describe('apify env set with a valid command line', () => {
 	it.each([
 		{ line: 'API_KEY --secret --plain', exitCode: 5, answer: 'Pass either --secret or --plain, not both.' },
 		{ line: 'API_KEY --no-secret', exitCode: 5, answer: "apify env set doesn't take --no-secret." },
-		{ line: 'API_KEY -', exitCode: 5, answer: 'so nothing was set. Drop the "-"' },
 		{ line: 'API_KEY --secret=yes', exitCode: 1, answer: 'Flag --secret does not take an argument' },
 		{ line: 'API_KEY --version', exitCode: 1, answer: 'Flag --version expects a value' },
 		{ line: 'API_KEY --version -1', exitCode: 1, answer: 'Flag --version is ambiguous' },

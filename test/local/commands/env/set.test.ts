@@ -141,16 +141,46 @@ describe('apify env set', () => {
 		expectNoValue(instance);
 	});
 
-	it('tells the user to drop a "-" argument, without suggesting a leak', async () => {
-		await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', args_value: '-', flags_dir: actorDir });
+	// A lone "-" isn't a way to ask for standard input here: it's an extra argument like any other.
+	describe.each([
+		['piped', false],
+		['not piped', true],
+	])('with a lone "-" after the name, and standard input %s', (_, isTTY) => {
+		const valueOnCommandLine =
+			"Error: apify env set doesn't read the value from the command line, so nothing was set. The extra argument may now be in your shell history; if it holds a secret, rotate it. Pass only the name, then type the value at the prompt or pipe it in.";
 
-		expect(process.exitCode).toBe(5);
-		const errors = logMessages.error.join('\n');
-		expect(errors).toContain('apify env set reads standard input by itself, so nothing was set. Drop the "-"');
-		expect(errors).toContain(`printf '%s' "$VALUE" | apify env set API_KEY --dir `);
-		expect(errors).not.toContain('rotate');
-		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
-		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+		beforeEach(() => {
+			stdin.isTTY = isTTY;
+			if (isTTY) stdin.data = undefined;
+		});
+
+		it('gets the same answer as any other extra argument, and sends no request', async () => {
+			const instance = await testRunCommand(EnvSetCommand, {
+				args_name: 'API_KEY',
+				args_value: '-',
+				flags_dir: actorDir,
+			});
+
+			expect(process.exitCode).toBe(5);
+			expect(logMessages.log).toEqual([]);
+			expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([valueOnCommandLine]);
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+			expect(maskedInput).not.toHaveBeenCalled();
+			expect(userInput).not.toHaveBeenCalled();
+			expect(envPlatform.writes).toEqual([]);
+			expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+			expectNoValue(instance);
+		});
+
+		it('prints nothing of a name that holds a value', async () => {
+			await testRunCommand(EnvSetCommand, { args_name: 'NAME=secretpart', args_value: '-', flags_dir: actorDir });
+
+			expect(process.exitCode).toBe(5);
+			expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([valueOnCommandLine]);
+			expect([...logMessages.log, ...logMessages.error].join('\n')).not.toContain('secretpart');
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+			expect(envPlatform.writes).toEqual([]);
+		});
 	});
 
 	it('keeps the value argument out of help, and documents the one-line prompt', () => {
