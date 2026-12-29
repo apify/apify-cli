@@ -1,6 +1,6 @@
 import process from 'node:process';
 
-import type { ApifyClient } from 'apify-client';
+import { ApifyApiError, type ApifyClient } from 'apify-client';
 
 import {
 	createPlatformEnvVar,
@@ -76,14 +76,34 @@ describe('getPlatformEnvVar', () => {
 	});
 });
 
+// A real error of client v3, as the client throws it for an error response of the API.
+const apiError = (statusCode: number, type: string, message: string, attempt: number) =>
+	ApifyApiError.fromResponse(
+		{ status: statusCode, data: { error: { type, message } }, config: {}, headers: {}, statusText: '' } as never,
+		attempt,
+	);
+
+const alreadyExists = (attempt: number) =>
+	apiError(403, 'env-var-already-exists', 'Environment variable with this name already exists', attempt);
+
 describe('platform env var writes', () => {
 	const calls: { method: string; actorId: string; version: string; name?: string; body?: unknown }[] = [];
+	let createError: Error | undefined;
+	let updateError: Error | undefined;
 	const target = targetWithClient({
 		actor: (actorId: string) => ({
 			version: (version: string) => ({
-				envVars: () => ({ create: async (body: unknown) => calls.push({ method: 'create', actorId, version, body }) }),
+				envVars: () => ({
+					create: async (body: unknown) => {
+						calls.push({ method: 'create', actorId, version, body });
+						if (createError) throw createError;
+					},
+				}),
 				envVar: (name: string) => ({
-					update: async (body: unknown) => calls.push({ method: 'update', actorId, version, name, body }),
+					update: async (body: unknown) => {
+						calls.push({ method: 'update', actorId, version, name, body });
+						if (updateError) throw updateError;
+					},
 					delete: async () => calls.push({ method: 'delete', actorId, version, name }),
 				}),
 			}),
@@ -92,6 +112,8 @@ describe('platform env var writes', () => {
 
 	beforeEach(() => {
 		calls.length = 0;
+		createError = undefined;
+		updateError = undefined;
 	});
 
 	it('creates a variable on the target version', async () => {
@@ -100,6 +122,57 @@ describe('platform env var writes', () => {
 		expect(calls).toEqual([
 			{ method: 'create', actorId: 'actor-1', version: '0.0', body: { name: 'A', value: 'v', isSecret: false } },
 		]);
+	});
+
+	it.each([false, true])(
+		"sends the same variable as an update when the client's retry of a create says it already exists (isSecret %s)",
+		async (isSecret) => {
+			createError = alreadyExists(2);
+
+			await expect(createPlatformEnvVar(target, { name: 'A', value: 'v', isSecret })).resolves.toBeUndefined();
+
+			const body = { name: 'A', value: 'v', isSecret };
+			expect(calls).toEqual([
+				{ method: 'create', actorId: 'actor-1', version: '0.0', body },
+				{ method: 'update', actorId: 'actor-1', version: '0.0', name: 'A', body },
+			]);
+		},
+	);
+
+	it('fails with the error of the update when the update after such a create fails', async () => {
+		createError = alreadyExists(2);
+		updateError = apiError(400, 'invalid-value', 'Invalid value provided', 1);
+
+		await expect(createPlatformEnvVar(target, { name: 'A', value: 'v', isSecret: true })).rejects.toBe(updateError);
+
+		expect(calls.map(({ method }) => method)).toEqual(['create', 'update']);
+	});
+
+	it('keeps the error when the first attempt of a create says the variable already exists', async () => {
+		createError = alreadyExists(1);
+
+		await expect(createPlatformEnvVar(target, { name: 'A', value: 'v', isSecret: true })).rejects.toBe(createError);
+
+		expect(calls.map(({ method }) => method)).toEqual(['create']);
+	});
+
+	it.each([
+		['another API error after a retry', apiError(403, 'insufficient-permissions', 'Insufficient permissions', 2)],
+		['a server error after the retries', apiError(500, 'internal-server-error', 'Internal error', 8)],
+		[
+			'a look-alike that is not an API error',
+			Object.assign(new Error('x'), { type: 'env-var-already-exists', attempt: 2 }),
+		],
+		[
+			'a network error',
+			new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ECONNRESET' }) }),
+		],
+	])('keeps %s of a create', async (_case, error) => {
+		createError = error;
+
+		await expect(createPlatformEnvVar(target, { name: 'A', value: 'v', isSecret: true })).rejects.toBe(error);
+
+		expect(calls.map(({ method }) => method)).toEqual(['create']);
 	});
 
 	it('always sends the type on update', async () => {

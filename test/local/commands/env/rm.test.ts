@@ -2,16 +2,27 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { parseArgs } from 'node:util';
+
+import stripAnsi from 'strip-ansi';
 
 import { EnvRmCommand } from '../../../../src/commands/env/rm.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { registerCommandForHelpGeneration, renderHelpForCommand } from '../../../../src/lib/command-framework/help.js';
 import { actorJsonMtimeMs, HOUR_MS, pushWouldAskForForce } from '../../../__setup__/env-push-time.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
 
+// A terminal outside CI unless a test says otherwise, so the tests don't depend on where the suite runs.
+const terminal = vitest.hoisted(() => ({ isTTY: true, isCI: false }));
+vitest.mock('../../../../src/lib/hooks/useStdin.js', () => ({
+	useStdin: async () => ({ isTTY: terminal.isTTY, hasData: !terminal.isTTY, waitDelay: 0, stream: process.stdin }),
+}));
 vitest.mock('ci-info', async (importOriginal) => ({
 	...(await importOriginal<typeof import('ci-info')>()),
-	isCI: true,
+	get isCI() {
+		return terminal.isCI;
+	},
 }));
 
 // Runs the real prompt wrapper by default; a test answers the prompt with `mockResolvedValueOnce`.
@@ -48,6 +59,8 @@ beforeEach(() => {
 	originalExitCode = process.exitCode;
 	process.exitCode = undefined;
 	resetCwdCaches();
+	terminal.isTTY = true;
+	terminal.isCI = false;
 	yesNoConfirm.mockClear();
 	vitest.mocked(getLoggedClientOrThrow).mockClear();
 	envPlatform.reset();
@@ -80,6 +93,15 @@ const expectNoSecretValue = (instance: unknown) => {
 	expect(logMessages.log.join('\n')).not.toContain(SECRET_VALUE);
 	expect(logMessages.error.join('\n')).not.toContain(SECRET_VALUE);
 	expect(JSON.stringify((instance as Record<string, unknown>).telemetryData)).not.toContain(SECRET_VALUE);
+};
+
+// Parses the arguments the way the entrypoint does, so a test covers how they reach the command.
+const runWithArguments = async (args: string[]) => {
+	const instance = new EnvRmCommand('apify', 'env rm', 'env');
+	instance['skipTelemetry'] = true;
+	instance['skipNotices'] = true;
+
+	await instance['_run'](parseArgs({ ...instance['_buildParseArgsOption'](), args }));
 };
 
 describe('apify env rm', () => {
@@ -118,14 +140,56 @@ describe('apify env rm', () => {
 		expect(process.exitCode).toBeUndefined();
 	});
 
-	it('fails without --yes when there is no terminal', async () => {
+	it.each([
+		['when there is no terminal', { isTTY: false }],
+		['in CI, also in a terminal', { isCI: true }],
+	])('fails without --yes %s, with exit code 5 and before any request', async (_, state) => {
+		Object.assign(terminal, state);
+
 		await testRunCommand(EnvRmCommand, { args_name: 'API_KEY', flags_dir: actorDir });
 
-		expect(process.exitCode).toBe(1);
+		expect(process.exitCode).toBe(5);
 		expect(logMessages.error.join('\n')).toContain(
 			'apify env rm asks before it deletes anything. To delete without a prompt, pass --yes.',
 		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(yesNoConfirm).not.toHaveBeenCalled();
 		expect(envPlatform.writes).toEqual([]);
+		expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
+	});
+
+	it.each([
+		['a second name', ['API_KEY', 'LOG_LEVEL']],
+		['more names', ['API_KEY', 'LOG_LEVEL', 'OTHER']],
+	])('refuses %s before any request, and deletes nothing', async (_, names) => {
+		await runWithArguments([...names, '--dir', actorDir, '--yes']);
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			'apify env rm deletes one env var at a time, so nothing was deleted. Run it once for each name.',
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+		expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
+	});
+
+	it('refuses an extra argument without --yes too, before it says that --yes is missing', async () => {
+		terminal.isTTY = false;
+
+		await testRunCommand(EnvRmCommand, { args_name: 'API_KEY', args_extra: 'LOG_LEVEL', flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain('apify env rm deletes one env var at a time');
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(yesNoConfirm).not.toHaveBeenCalled();
+	});
+
+	it('keeps the extra argument out of help', () => {
+		registerCommandForHelpGeneration('apify', EnvRmCommand);
+		const help = stripAnsi(renderHelpForCommand(EnvRmCommand));
+
+		expect(help).toContain('<name>');
+		expect(help).not.toContain('extra');
 	});
 
 	it('fails with exit code 250 when the variable does not exist', async () => {
@@ -151,6 +215,45 @@ describe('apify env rm', () => {
 		);
 		expect(yesNoConfirm).not.toHaveBeenCalled();
 		expect(envPlatform.writes).toEqual([]);
+		expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
+	});
+
+	it.each([
+		['empty', ''],
+		['only whitespace', ' \t'],
+	])(
+		'stops on an --actor that is %s before any request, and deletes nothing from the local Actor',
+		async (_, actor) => {
+			await testRunCommand(EnvRmCommand, {
+				args_name: 'API_KEY',
+				flags_dir: actorDir,
+				flags_actor: actor,
+				flags_yes: true,
+			});
+
+			expect(process.exitCode).toBe(5);
+			expect(logMessages.error.join('\n')).toContain(
+				'--actor is empty. If the value comes from a shell variable, make sure the variable is set.',
+			);
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+			expect(envPlatform.writes).toEqual([]);
+			expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
+		},
+	);
+
+	it.each([
+		['--actor', ['--actor', '']],
+		['--actor', ['--actor=']],
+		['--version', ['--version', '']],
+		['--version', ['--version=']],
+	])('stops on an empty %s passed as %j', async (flag, flagArguments) => {
+		await runWithArguments(['API_KEY', '--dir', actorDir, '--yes', ...flagArguments]);
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			`${flag} is empty. If the value comes from a shell variable, make sure the variable is set.`,
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
 		expect(envVarNames()).toEqual(['LOG_LEVEL', 'API_KEY']);
 	});
 
