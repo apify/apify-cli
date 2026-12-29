@@ -233,6 +233,9 @@ export abstract class ApifyCommand<T extends typeof BuiltApifyCommand = typeof B
 
 	static docsUrl?: string;
 
+	/** Further links listed under LEARN MORE in the command's help, after `docsUrl`. */
+	static relatedUrls?: string[];
+
 	/**
 	 * Marks the command as interactive, meaning it prompts the user for input by default.
 	 * Help output surfaces this so AI agents and CI users can avoid the command or find

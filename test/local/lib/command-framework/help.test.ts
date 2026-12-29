@@ -137,6 +137,18 @@ describe('Help rendering', () => {
 			expect(output).toContain('https://example.com/create');
 		});
 
+		test('lists related links under LEARN MORE after the docs link', () => {
+			const output = stripAnsi(renderHelpForCommand(RuntimeIndexCommand));
+
+			expect(output).toContain(
+				[
+					'LEARN MORE',
+					'  https://docs.apify.com/cli/docs/reference#apify-runtime',
+					'  https://github.com/apify/actor-runtime/releases',
+				].join('\n'),
+			);
+		});
+
 		test('renders the interactive note for interactive commands', () => {
 			registerCommandForHelpGeneration('apify', FakeCreate);
 			const output = stripAnsi(renderHelpForCommand(FakeCreate));

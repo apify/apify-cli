@@ -3,7 +3,7 @@ import process from 'node:process';
 import chalk from 'chalk';
 
 import { execWithLog } from '../exec.js';
-import { error, info } from '../outputs.js';
+import { error, info, simpleLog } from '../outputs.js';
 import { readActorRuntimeConfig, updateActorRuntimeConfig } from './config.js';
 import {
 	CONTAINER_ENGINE_ENV_VAR,
@@ -14,7 +14,9 @@ import {
 	findContainerEngine,
 	isDigestPinned,
 	imageExistsLocally,
+	inspectRuntimeImageVersion,
 	requestedContainerEngine,
+	runtimeVersionLines,
 } from './docker.js';
 
 export interface EnsureActorRuntimeImageOptions {
@@ -82,9 +84,17 @@ export async function ensureActorRuntimeImage({
 			: `Downloading the Actor runtime image '${image}'...`,
 	});
 
+	const versionBefore = existsLocally ? await inspectRuntimeImageVersion(engine, image) : undefined;
+
 	try {
 		await execWithLog({ cmd: engine, args: ['pull', image] });
 		rememberInstalledActorRuntimeImage(image);
+
+		const [versionLine, ...rest] = runtimeVersionLines(versionBefore, await inspectRuntimeImageVersion(engine, image));
+		if (versionLine) {
+			info({ message: versionLine });
+			if (rest.length) simpleLog({ message: rest.join('\n') });
+		}
 		return engine;
 	} catch {
 		error({

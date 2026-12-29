@@ -133,12 +133,13 @@ export abstract class BaseCommandRenderer {
 	}
 
 	protected pushLearnMore(result: string[]) {
-		if (!this.command.docsUrl) {
+		const urls = [this.command.docsUrl, ...(this.command.relatedUrls ?? [])].filter(Boolean);
+		if (!urls.length) {
 			return;
 		}
 
 		result.push(chalk.bold('LEARN MORE'));
-		result.push(`  ${this.command.docsUrl}`);
+		result.push(...urls.map((url) => `  ${url}`));
 		result.push('');
 	}
 
