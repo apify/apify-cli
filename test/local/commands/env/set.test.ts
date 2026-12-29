@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 
+import { ApifyApiError } from 'apify-client';
 import stripAnsi from 'strip-ansi';
 
 import { EnvIndexCommand } from '../../../../src/commands/env/_index.js';
@@ -96,6 +97,10 @@ const expectNoValue = (instance: unknown) => {
 	expect(JSON.stringify((instance as Record<string, unknown>).telemetryData)).not.toContain(SECRET_VALUE);
 };
 
+// A real error of apify-client, not a look-alike: the command tells the errors apart by their class.
+const apiError = (status: number, data: unknown) =>
+	ApifyApiError.fromResponse({ status, data, config: {}, headers: {} } as never, 1);
+
 // The temp dir differs per OS: on Windows it has "\\" and "~", which the suggested command quotes.
 const shellQuoted = (word: string) =>
 	/^[\w%+,./:@][\w%+,./:=@-]*$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
@@ -167,19 +172,73 @@ describe('apify env set', () => {
 		expectNoValue(instance);
 	});
 
-	it('keeps the value out of an API error that carries the request body', async () => {
-		const requestError = Object.assign(new Error('Request failed'), {
-			config: { data: JSON.stringify({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true }) },
+	describe.each([
+		['', {}],
+		[' with --json', { flags_json: true }],
+	])('when the write fails%s', (_, jsonFlags) => {
+		const expectOnlyThisError = (instance: unknown, name: string, reason: string) => {
+			expect(process.exitCode).toBe(1);
+			expect(logMessages.log).toEqual([]);
+			expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([
+				`Error: Couldn't set ${name} on tester/my-actor version 0.0: ${reason}`,
+			]);
+			expectNoValue(instance);
+		};
+
+		it.each([
+			[
+				'an API error without a type, whose message is the whole response body',
+				() => apiError(422, { request: { name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true } }),
+				'the API answered with status 422',
+			],
+			[
+				'a 400 of the API, whose message ends with the value it received',
+				() =>
+					apiError(400, {
+						error: { type: 'invalid-value', message: `Invalid value provided. Received "${SECRET_VALUE}"` },
+					}),
+				'the API answered with status 400 (invalid-value)',
+			],
+			[
+				'an error with a code that is not from the API',
+				() => Object.assign(new Error(`connect ECONNREFUSED after ${SECRET_VALUE} was sent`), { code: 'ECONNREFUSED' }),
+				'the request failed (ECONNREFUSED)',
+			],
+		])('keeps the value out of everything it prints for %s', async (_case, makeError, reason) => {
+			const error = makeError();
+			expect(error.message).toContain(SECRET_VALUE);
+			envPlatform.failNext('create', 'NEW_VAR', error);
+
+			const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, ...jsonFlags });
+
+			expectOnlyThisError(instance, 'NEW_VAR', reason);
+			expect(envPlatform.writes).toEqual([]);
 		});
-		envPlatform.failNext('create', 'NEW_VAR', requestError);
 
-		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+		it('keeps the value out of everything it prints for a failed update too', async () => {
+			const error = apiError(502, `<html>${JSON.stringify({ name: 'API_KEY', value: SECRET_VALUE })}</html>`);
+			expect(error.message).toContain(SECRET_VALUE);
+			envPlatform.failNext('update', 'API_KEY', error);
 
-		expect(process.exitCode).toBe(1);
-		expect(logMessages.error.join('\n')).toContain(
-			"Couldn't set NEW_VAR on tester/my-actor version 0.0: Request failed",
-		);
-		expectNoValue(instance);
+			const instance = await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', flags_dir: actorDir, ...jsonFlags });
+
+			expectOnlyThisError(instance, 'API_KEY', 'the API answered with status 502');
+			expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+		});
+
+		it('still prints the message of an API error that has a type and a status other than 400', async () => {
+			envPlatform.failNext(
+				'create',
+				'NEW_VAR',
+				apiError(403, {
+					error: { type: 'env-var-already-exists', message: 'Environment variable with this name already exists' },
+				}),
+			);
+
+			const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, ...jsonFlags });
+
+			expectOnlyThisError(instance, 'NEW_VAR', 'Environment variable with this name already exists');
+		});
 	});
 
 	it('creates a secret from stdin by default', async () => {
@@ -419,7 +478,7 @@ describe('apify env set', () => {
 
 		expect(process.exitCode).toBe(1);
 		expect(logMessages.error.join('\n')).toContain(
-			"Couldn't set NEW_VAR on tester/my-actor version 0.0: Request failed",
+			"Couldn't set NEW_VAR on tester/my-actor version 0.0: the request failed",
 		);
 		expect(logMessages.log).toEqual([]);
 		expectNoValue(instance);

@@ -1,7 +1,7 @@
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { Flags } from '../../lib/command-framework/flags.js';
-import { envFail } from '../../lib/env-vars/errors.js';
+import { describeWriteError, envFail } from '../../lib/env-vars/errors.js';
 import { envTargetFlags } from '../../lib/env-vars/flags.js';
 import { describeTarget, escapeName, printRebuildReminder, targetJson } from '../../lib/env-vars/output.js';
 import {
@@ -137,7 +137,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 				await createPlatformEnvVar(target, { name, value, isSecret });
 			}
 		} catch (err) {
-			envFail(`Couldn't set ${shownName} on ${describeTarget(target)}: ${(err as Error).message}`, 1);
+			envFail(`Couldn't set ${shownName} on ${describeTarget(target)}: ${describeWriteError(err)}`, 1);
 		}
 
 		await afterWrite();

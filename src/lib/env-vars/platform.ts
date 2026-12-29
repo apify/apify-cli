@@ -42,8 +42,8 @@ export async function getPlatformEnvVar(target: EnvTarget, name: string): Promis
 }
 
 /**
- * The write functions return or throw the API error unchanged. Callers print only `err.message`, so nothing else the
- * error carries can reach the output.
+ * The write functions return or throw the error unchanged. The message of an error from a request that carried a value
+ * can repeat that value, so callers print such an error through `describeWriteError`.
  */
 export async function createPlatformEnvVar(target: EnvTarget, { name, value, isSecret }: PlatformEnvVarWrite) {
 	await versionClientFor(target).envVars().create({ name, value, isSecret });
