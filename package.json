@@ -93,7 +93,7 @@
 		"cli-table3": "^0.6.5",
 		"computer-name": "~0.1.0",
 		"configparser": "~0.3.10",
-		"detect-indent": "~7.0.2",
+		"detect-indent": "~8.0.0",
 		"escape-string-regexp": "~5.0.0",
 		"execa": "^10.2.1",
 		"giget": "^3.3.1",
