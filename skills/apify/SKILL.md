@@ -154,7 +154,7 @@ Every `apify` command in that shell (`push`, `call`, `actors`, `datasets`, `api`
 
 For anything recurring or unattended (e.g. "run every 15 minutes"), use the Apify platform — **not** local `cron`, a `while` loop, or GitHub Actions. Apify Schedules run in the cloud, so they keep firing after your laptop, terminal, or agent session is shut down.
 
-- Save a reusable input config as a **task**, then run it: `apify task run <taskId>`.
+- Save a reusable input config as a **task**, then run it: `apify task create <name> --actor <actorId> --input '<json>'`, then `apify task run <name>`. Manage tasks with `apify task ls`, `info`, `update` and `rm`.
 - There is no dedicated `apify schedules` command yet — manage schedules via `apify api` against the `schedules` endpoint, or in the Console (https://console.apify.com/schedules):
 
 ```sh
