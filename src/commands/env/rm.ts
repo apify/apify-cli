@@ -1,3 +1,5 @@
+import { isCI } from 'ci-info';
+
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { YesFlag } from '../../lib/command-framework/flags.js';
@@ -9,8 +11,11 @@ import { deletePlatformEnvVar, getPlatformEnvVar, validateEnvVarName } from '../
 import { keepLocalCopyCurrentForPush } from '../../lib/env-vars/push-time.js';
 import { resolveEnvTarget } from '../../lib/env-vars/target.js';
 import { useYesNoConfirm } from '../../lib/hooks/user-confirmations/useYesNoConfirm.js';
+import { useStdin } from '../../lib/hooks/useStdin.js';
 import { info, success } from '../../lib/outputs.js';
 import { printJsonToStdout } from '../../lib/utils.js';
+
+const YES_REQUIRED = 'apify env rm asks before it deletes anything. To delete without a prompt, pass --yes.';
 
 export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 	static override name = 'rm' as const;
@@ -43,6 +48,11 @@ export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 			required: true,
 			description: 'Name of the env var.',
 		}),
+		// Catches extra arguments, so the command can refuse them.
+		extra: Args.string({
+			catchAll: true,
+			hidden: true,
+		}),
 	};
 
 	static override flags = {
@@ -51,7 +61,16 @@ export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 	};
 
 	async run() {
-		const { name } = this.args;
+		const { name, extra } = this.args;
+
+		if (extra !== undefined) {
+			envFail('apify env rm deletes one env var at a time, so nothing was deleted. Run it once for each name.');
+		}
+
+		// Nobody can answer the prompt without a terminal or in CI, so the command stops before any request.
+		if (!this.flags.yes && (isCI || !(await useStdin()).isTTY)) {
+			envFail(YES_REQUIRED);
+		}
 
 		validateEnvVarName(name);
 		const shownName = escapeName(name);
@@ -66,7 +85,7 @@ export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 			message: `Delete ${shownName} from ${describeTarget(target)}?`,
 			default: false,
 			preAnswered: this.flags.yes || undefined,
-			errorMessageForStdin: 'apify env rm asks before it deletes anything. To delete without a prompt, pass --yes.',
+			errorMessageForStdin: YES_REQUIRED,
 		});
 
 		if (!confirmed) {
