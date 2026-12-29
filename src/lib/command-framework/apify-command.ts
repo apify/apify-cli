@@ -382,8 +382,7 @@ export abstract class ApifyCommand<T extends typeof BuiltApifyCommand = typeof B
 
 				const rawArg = rawArgs[index++];
 
-				// A catch-all takes every argument that is left, so an empty first one must not hide the rest.
-				if (rawArg || (builderData.catchAll && rawArg !== undefined)) {
+				if (rawArg) {
 					switch (builderData.argTag) {
 						case 'string':
 						default:

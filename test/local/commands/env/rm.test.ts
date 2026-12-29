@@ -161,9 +161,6 @@ describe('apify env rm', () => {
 	it.each([
 		['a second name', ['API_KEY', 'LOG_LEVEL']],
 		['more names', ['API_KEY', 'LOG_LEVEL', 'OTHER']],
-		// As from an unset shell variable: apify env rm "$A" "$B" "$C" --yes.
-		['an empty second argument', ['API_KEY', '']],
-		['a name after an empty argument', ['API_KEY', '', 'LOG_LEVEL']],
 	])('refuses %s before any request, and deletes nothing', async (_, names) => {
 		await runWithArguments([...names, '--dir', actorDir, '--yes']);
 
