@@ -39,6 +39,13 @@ describe('describeWriteError', () => {
 		expect(describeWriteError(error)).toBe(expected);
 	});
 
+	it('returns the status and the type of an API error that has a type and no message', () => {
+		const error = apiError(403, { error: { type: 'insufficient-permissions' } });
+
+		expect(error.message).toBe('');
+		expect(describeWriteError(error)).toBe('the API answered with status 403 (insufficient-permissions)');
+	});
+
 	it.each([
 		[
 			'its code',

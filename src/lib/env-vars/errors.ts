@@ -22,7 +22,7 @@ const isErrorCode = (code: unknown): code is string => typeof code === 'string' 
  */
 export function describeWriteError(err: unknown): string {
 	if (err instanceof ApifyApiError) {
-		if (err.type && err.statusCode !== 400) return err.message;
+		if (err.type && err.message && err.statusCode !== 400) return err.message;
 
 		return `the API answered with status ${err.statusCode}${err.type ? ` (${err.type})` : ''}`;
 	}
