@@ -1,7 +1,7 @@
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { Flags } from '../../lib/command-framework/flags.js';
-import { envFail } from '../../lib/env-vars/errors.js';
+import { describeWriteError, envFail } from '../../lib/env-vars/errors.js';
 import { envTargetFlags } from '../../lib/env-vars/flags.js';
 import { describeTarget, escapeName, printRebuildReminder, targetJson } from '../../lib/env-vars/output.js';
 import {
@@ -23,20 +23,27 @@ const typeName = (isSecret: boolean) => (isSecret ? 'secret' : 'plain');
 const shellQuote = (word: string) =>
 	/^[\w%+,./:@][\w%+,./:=@-]*$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 
+/** The answer to a value on the command line: an extra argument, or a word that the parser reads as an option. */
+const VALUE_ON_COMMAND_LINE =
+	"apify env set doesn't read the value from the command line, so nothing was set. The extra argument may now be in your shell history; if it holds a secret, rotate it. Pass only the name, then type the value at the prompt or pipe it in.";
+
 export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override name = 'set' as const;
 
+	static override shortDescription = 'Creates or updates an env var on an Actor version.';
+
 	static override description =
-		'Creates an env var on an Actor version, or updates it when it exists. A new env var is a secret unless --plain is passed. The value comes from a prompt or from standard input, never from an argument, so it stays out of the shell history.';
+		'Creates an env var on an Actor version, or updates it when it exists. A new env var is a secret unless --plain is passed, and an existing one keeps its type unless --plain or --secret is passed. The value comes from a prompt or from standard input, never from an argument, so it stays out of the shell history. Rebuild the Actor before runs see the change.';
 
 	static override examples = [
 		{
-			description: 'Set a secret env var on the Actor in the current directory. Prompts for the value.',
+			description:
+				'Set an env var on the Actor in the current directory. A new one is a secret. Prompts for the value.',
 			command: 'apify env set API_KEY',
 		},
 		{
 			description: 'Set a secret env var from standard input, for scripts and agents.',
-			command: `printf '%s' "$API_KEY" | apify env set API_KEY`,
+			command: `printf '%s' "$API_KEY" | apify env set API_KEY --secret`,
 		},
 		{
 			description: 'Set a multi-line value, such as a private key, from a file. The prompt takes only one line.',
@@ -61,7 +68,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override interactive = true;
 
 	static override interactiveNote =
-		'Prompts for the value in a terminal. The prompt takes one line and cuts a pasted multi-line value at the first line, so redirect a multi-line value from a file: apify env set PRIVATE_KEY < key.pem. Without a terminal, reads the value from standard input.';
+		'Prompts for the value in a terminal. The prompt takes one line and refuses a pasted multi-line value, so redirect a multi-line value from a file: apify env set PRIVATE_KEY < key.pem. Without a terminal, or in CI, reads the value from standard input and drops one trailing line break.';
 
 	static override args = {
 		name: Args.string({
@@ -79,31 +86,34 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		...envTargetFlags,
 		secret: Flags.boolean({
 			description:
-				'Store the value as a secret, which no one can read back. New env vars are secrets anyway, so use it to turn an existing plain env var into a secret.',
+				'Store the value as a secret, which the CLI and Apify Console never show. New env vars are secrets anyway, so use it to turn an existing plain env var into a secret.',
 			required: false,
 		}),
 		plain: Flags.boolean({
 			description:
-				'Store the value as plain text, which apify env ls and Apify Console show. Without --plain or --secret, a new env var is a secret and an existing one keeps its type.',
+				"Store the value as plain text, which apify env ls and Apify Console show. Without --plain or --secret, a new env var is a secret and an existing one keeps its type. Can't be combined with --secret.",
 			required: false,
 		}),
 	};
+
+	/**
+	 * A value with a leading dash reaches the parser as an option. It gets the answer of any other value on the
+	 * command line and is never echoed, unless it looks like a mistyped flag.
+	 */
+	static override onUnknownOption(option: string, args: string[]) {
+		// The parser reports "-M" for "-MARK", so a short flag counts only as a word of its own.
+		const looksLikeFlag = /^--[a-z\d-]{1,28}$/.test(option) || (/^-[a-z]$/i.test(option) && args.includes(option));
+
+		return looksLikeFlag ? undefined : VALUE_ON_COMMAND_LINE;
+	}
 
 	async run() {
 		const { name, value: valueArgument } = this.args;
 		const { secret, plain } = this.flags;
 
-		if (valueArgument === '-') {
-			envFail(
-				`apify env set reads standard input by itself, so nothing was set. Drop the "-": printf '%s' "$VALUE" | ${this.pipeCommand()}`,
-			);
-		}
-
 		// Never echoed: it's probably the value.
 		if (valueArgument !== undefined) {
-			envFail(
-				"apify env set doesn't read the value from the command line, so nothing was set. The extra argument may now be in your shell history; if it holds a secret, rotate it. Pass only the name, then type the value at the prompt or pipe it in.",
-			);
+			envFail(VALUE_ON_COMMAND_LINE);
 		}
 
 		if (secret === false) {
@@ -137,7 +147,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 				await createPlatformEnvVar(target, { name, value, isSecret });
 			}
 		} catch (err) {
-			envFail(`Couldn't set ${shownName} on ${describeTarget(target)}: ${(err as Error).message}`, 1);
+			envFail(`Couldn't set ${shownName} on ${describeTarget(target)}: ${describeWriteError(err)}`, 1);
 		}
 
 		await afterWrite();

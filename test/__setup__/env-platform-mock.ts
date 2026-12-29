@@ -67,15 +67,19 @@ export function createEnvPlatformMock() {
 		);
 	};
 
-	const recordWrite = (method: WriteMethod, actor: FakeActor, version: string, name: string) => {
+	const recordWrite = (method: WriteMethod, actor: FakeActor, version: string, name: string, apply: () => void) => {
 		const failureIndex = pendingFailures.findIndex((failure) => failure.method === method && failure.name === name);
 		if (failureIndex !== -1) {
 			const [{ error, landed }] = pendingFailures.splice(failureIndex, 1);
-			if (landed) actor.modifiedAt = state.modifiedAtOnWrite ?? new Date();
+			if (landed) {
+				apply();
+				actor.modifiedAt = state.modifiedAtOnWrite ?? new Date();
+			}
 			throw error;
 		}
 
 		writes.push({ method, actorId: actor.id, version, name });
+		apply();
 		actor.modifiedAt = state.modifiedAtOnWrite ?? new Date();
 	};
 
@@ -116,8 +120,9 @@ export function createEnvPlatformMock() {
 							},
 							create: async (envVar: FakeEnvVar) => {
 								const { actor, version } = versionOrThrow();
-								recordWrite('create', actor, versionNumber, envVar.name);
-								version.envVars.push({ ...envVar, isSecret: Boolean(envVar.isSecret) });
+								recordWrite('create', actor, versionNumber, envVar.name, () => {
+									version.envVars.push({ ...envVar, isSecret: Boolean(envVar.isSecret) });
+								});
 								return publicEnvVar(envVar);
 							},
 						}),
@@ -131,16 +136,18 @@ export function createEnvPlatformMock() {
 								const { actor, version } = versionOrThrow();
 								const index = version.envVars.findIndex((v) => v.name === name);
 								if (index === -1) throw notFound('Environment variable');
-								recordWrite('update', actor, versionNumber, name);
-								version.envVars[index] = { ...envVar, isSecret: Boolean(envVar.isSecret) };
+								recordWrite('update', actor, versionNumber, name, () => {
+									version.envVars[index] = { ...envVar, isSecret: Boolean(envVar.isSecret) };
+								});
 								return publicEnvVar(envVar);
 							},
 							delete: async () => {
 								const { actor, version } = versionOrThrow();
 								const index = version.envVars.findIndex((v) => v.name === name);
 								if (index === -1) throw notFound('Environment variable');
-								recordWrite('delete', actor, versionNumber, name);
-								version.envVars.splice(index, 1);
+								recordWrite('delete', actor, versionNumber, name, () => {
+									version.envVars.splice(index, 1);
+								});
 							},
 						}),
 					};
@@ -154,8 +161,8 @@ export function createEnvPlatformMock() {
 		/** Every successful write, in call order. */
 		writes,
 		/**
-		 * Makes the next write of `name` with `method` throw `error`. With `landed`, the platform still moved the
-		 * `modifiedAt` of the Actor, as when a request times out after the platform got it.
+		 * Makes the next write of `name` with `method` throw `error`. With `landed`, the platform still made the
+		 * change and moved the `modifiedAt` of the Actor, as when a request times out after the platform got it.
 		 */
 		failNext(method: WriteMethod, name: string, error: Error, { landed = false } = {}) {
 			pendingFailures.push({ method, name, error, landed });
