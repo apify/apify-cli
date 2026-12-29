@@ -1306,10 +1306,13 @@ SUBCOMMANDS
   env ls   Lists the env vars of an Actor version on the Apify platform.
            Secret values stay hidden.
   env set  Creates an env var on an Actor version, or updates it when it
-           exists. A new env var is a secret unless --plain is passed. The value
-           comes from a prompt or from standard input, never from an argument, so
-           it stays out of the shell history.
-  env rm   Deletes an env var from an Actor version.
+           exists. A new env var is a secret unless --plain is passed, and an
+           existing one keeps its type unless --plain or --secret is passed. The
+           value comes from a prompt or from standard input, never from an
+           argument, so it stays out of the shell history. Rebuild the Actor
+           before runs see the change.
+  env rm   Deletes an env var from an Actor version. Rebuild the Actor
+           before runs see the change.
 ```
 
 ##### `apify env ls`
@@ -1343,9 +1346,10 @@ FLAGS
 ```sh
 DESCRIPTION
   Creates an env var on an Actor version, or updates it when it exists. A new 
-  env var is a secret unless --plain is passed. The value comes from a prompt or
-   from standard input, never from an argument, so it stays out of the shell 
-  history.
+  env var is a secret unless --plain is passed, and an existing one keeps its 
+  type unless --plain or --secret is passed. The value comes from a prompt or 
+  from standard input, never from an argument, so it stays out of the shell 
+  history. Rebuild the Actor before runs see the change.
 
 USAGE
   $ apify env set <name> [--actor <value>] [--dir <value>]
@@ -1364,12 +1368,13 @@ FLAGS
       --plain            Store the value as plain text, which
                          apify env ls and Apify Console show. Without --plain or
                          --secret, a new env var is a secret and an existing one
-                         keeps its type.
+                         keeps its type. Can't be combined with --secret.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
-      --secret           Store the value as a secret, which no
-                         one can read back. New env vars are secrets anyway, so use
-                         it to turn an existing plain env var into a secret.
+      --secret           Store the value as a secret, which the
+                         CLI and Apify Console never show. New env vars are secrets
+                         anyway, so use it to turn an existing plain env var into a
+                         secret.
   -v, --version=<value>  Actor version. In an Actor directory
                          it defaults to "version" in '.actor/actor.json', then to
                          0.0. With --actor it defaults to the Actor's only version;
@@ -1380,7 +1385,8 @@ FLAGS
 
 ```sh
 DESCRIPTION
-  Deletes an env var from an Actor version.
+  Deletes an env var from an Actor version. Rebuild the Actor before runs see 
+  the change.
 
 USAGE
   $ apify env rm <name> [--actor <value>] [--dir <value>] [--json]

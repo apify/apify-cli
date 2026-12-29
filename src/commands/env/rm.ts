@@ -20,7 +20,8 @@ const YES_REQUIRED = 'apify env rm asks before it deletes anything. To delete wi
 export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 	static override name = 'rm' as const;
 
-	static override description = 'Deletes an env var from an Actor version.';
+	static override description =
+		'Deletes an env var from an Actor version. Rebuild the Actor before runs see the change.';
 
 	static override examples = [
 		{
@@ -41,7 +42,8 @@ export class EnvRmCommand extends ApifyCommand<typeof EnvRmCommand> {
 
 	static override interactive = true;
 
-	static override interactiveNote = 'Prompts for confirmation. Pass --yes to skip it.';
+	static override interactiveNote =
+		'Prompts for confirmation. Pass --yes to skip it. Without a terminal, or in CI, --yes is required.';
 
 	static override args = {
 		name: Args.string({

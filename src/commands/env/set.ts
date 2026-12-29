@@ -27,16 +27,17 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override name = 'set' as const;
 
 	static override description =
-		'Creates an env var on an Actor version, or updates it when it exists. A new env var is a secret unless --plain is passed. The value comes from a prompt or from standard input, never from an argument, so it stays out of the shell history.';
+		'Creates an env var on an Actor version, or updates it when it exists. A new env var is a secret unless --plain is passed, and an existing one keeps its type unless --plain or --secret is passed. The value comes from a prompt or from standard input, never from an argument, so it stays out of the shell history. Rebuild the Actor before runs see the change.';
 
 	static override examples = [
 		{
-			description: 'Set a secret env var on the Actor in the current directory. Prompts for the value.',
+			description:
+				'Set an env var on the Actor in the current directory. A new one is a secret. Prompts for the value.',
 			command: 'apify env set API_KEY',
 		},
 		{
 			description: 'Set a secret env var from standard input, for scripts and agents.',
-			command: `printf '%s' "$API_KEY" | apify env set API_KEY`,
+			command: `printf '%s' "$API_KEY" | apify env set API_KEY --secret`,
 		},
 		{
 			description: 'Set a multi-line value, such as a private key, from a file. The prompt takes only one line.',
@@ -61,7 +62,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override interactive = true;
 
 	static override interactiveNote =
-		'Prompts for the value in a terminal. The prompt takes one line and cuts a pasted multi-line value at the first line, so redirect a multi-line value from a file: apify env set PRIVATE_KEY < key.pem. Without a terminal, reads the value from standard input.';
+		'Prompts for the value in a terminal. The prompt takes one line and cuts a pasted multi-line value at the first line, so redirect a multi-line value from a file: apify env set PRIVATE_KEY < key.pem. Without a terminal, or in CI, reads the value from standard input and drops one trailing line break.';
 
 	static override args = {
 		name: Args.string({
@@ -79,12 +80,12 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		...envTargetFlags,
 		secret: Flags.boolean({
 			description:
-				'Store the value as a secret, which no one can read back. New env vars are secrets anyway, so use it to turn an existing plain env var into a secret.',
+				'Store the value as a secret, which the CLI and Apify Console never show. New env vars are secrets anyway, so use it to turn an existing plain env var into a secret.',
 			required: false,
 		}),
 		plain: Flags.boolean({
 			description:
-				'Store the value as plain text, which apify env ls and Apify Console show. Without --plain or --secret, a new env var is a secret and an existing one keeps its type.',
+				"Store the value as plain text, which apify env ls and Apify Console show. Without --plain or --secret, a new env var is a secret and an existing one keeps its type. Can't be combined with --secret.",
 			required: false,
 		}),
 	};
