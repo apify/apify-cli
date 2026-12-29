@@ -127,7 +127,7 @@
 		"@types/node": "^26.6.11",
 		"@types/semver": "^7.8.0",
 		"@types/which": "^3.0.4",
-		"apify": "^3.8.0",
+		"apify": "^4.0.0",
 		"husky": "^9.1.7",
 		"lint-staged": "^17.6.3",
 		"mock-stdin": "^1.0.0",
