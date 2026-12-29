@@ -1,4 +1,4 @@
-import type { EnvVar } from 'apify-client';
+import { ApifyApiError, type EnvVar } from 'apify-client';
 
 import { envFail } from './errors.js';
 import type { EnvTarget } from './target.js';
@@ -44,9 +44,21 @@ export async function getPlatformEnvVar(target: EnvTarget, name: string): Promis
 /**
  * The write functions return or throw the error unchanged. The message of an error from a request that carried a value
  * can repeat that value, so callers print such an error through `describeWriteError`.
+ *
+ * One error of a create doesn't reach the caller. The client gives a create 5 seconds and retries it. When the first
+ * request landed but its answer was late or lost, the retry fails with "already exists", although the variable holds
+ * the value just sent. Then the same variable is sent as an update, which is safe to repeat. On the first attempt,
+ * someone else created the variable, so the error stays.
  */
 export async function createPlatformEnvVar(target: EnvTarget, { name, value, isSecret }: PlatformEnvVarWrite) {
-	await versionClientFor(target).envVars().create({ name, value, isSecret });
+	try {
+		await versionClientFor(target).envVars().create({ name, value, isSecret });
+	} catch (err) {
+		const landedBefore = err instanceof ApifyApiError && err.type === 'env-var-already-exists' && err.attempt > 1;
+		if (!landedBefore) throw err;
+
+		await updatePlatformEnvVar(target, { name, value, isSecret });
+	}
 }
 
 /** A full replace, so it always sends the type. */

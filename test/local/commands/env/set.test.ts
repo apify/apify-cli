@@ -98,8 +98,15 @@ const expectNoValue = (instance: unknown) => {
 };
 
 // A real error of apify-client, not a look-alike: the command tells the errors apart by their class.
-const apiError = (status: number, data: unknown) =>
-	ApifyApiError.fromResponse({ status, data, config: {}, headers: {} } as never, 1);
+const apiError = (status: number, data: unknown, attempt = 1) =>
+	ApifyApiError.fromResponse({ status, data, config: {}, headers: {} } as never, attempt);
+
+const alreadyExists = (attempt: number) =>
+	apiError(
+		403,
+		{ error: { type: 'env-var-already-exists', message: 'Environment variable with this name already exists' } },
+		attempt,
+	);
 
 // The temp dir differs per OS: on Windows it has "\\" and "~", which the suggested command quotes.
 const shellQuoted = (word: string) =>
@@ -249,6 +256,40 @@ describe('apify env set', () => {
 		expect(logMessages.log.join('\n')).toContain('Created NEW_VAR (secret) on tester/my-actor version 0.0.');
 		expect(logMessages.error.join('\n')).toContain(rebuildReminder);
 		expect(process.exitCode).toBeUndefined();
+		expectNoValue(instance);
+	});
+
+	it('reports a create as done when it landed and the client\'s retry got "already exists"', async () => {
+		envPlatform.failNext('create', 'NEW_VAR', alreadyExists(2), { landed: true });
+
+		const instance = await testRunCommand(EnvSetCommand, {
+			args_name: 'NEW_VAR',
+			flags_dir: actorDir,
+			flags_plain: true,
+			flags_json: true,
+		});
+
+		expect(process.exitCode).toBeUndefined();
+		expect(envVarsOnPlatform().filter(({ name }) => name === 'NEW_VAR')).toEqual([
+			{ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: false },
+		]);
+		expect(envPlatform.writes).toEqual([{ method: 'update', actorId: 'actor-1', version: '0.0', name: 'NEW_VAR' }]);
+		expect(JSON.parse(logMessages.log.join('\n'))).toMatchObject({ ok: true, name: 'NEW_VAR', created: true });
+		expect(logMessages.error.join('\n')).toContain(rebuildReminder);
+		expectNoValue(instance);
+	});
+
+	it('still fails when someone else created the variable since the command looked', async () => {
+		envPlatform.failNext('create', 'NEW_VAR', alreadyExists(1));
+
+		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(1);
+		expect(envPlatform.writes).toEqual([]);
+		expect(logMessages.error.join('\n')).toContain(
+			"Couldn't set NEW_VAR on tester/my-actor version 0.0: Environment variable with this name already exists",
+		);
+		expect(logMessages.error.join('\n')).not.toContain(rebuildReminder);
 		expectNoValue(instance);
 	});
 
