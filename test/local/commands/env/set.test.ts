@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { parseArgs } from 'node:util';
 
 import { ApifyApiError } from 'apify-client';
 import stripAnsi from 'strip-ansi';
@@ -144,6 +145,28 @@ describe('apify env set', () => {
 		expect(errors).not.toContain('rotate');
 		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+	});
+
+	it.each([
+		['an empty argument', ['']],
+		['a value after an empty argument', ['', SECRET_VALUE]],
+	])('stops with exit code 5 on %s after the name, without printing it', async (_, extraArguments) => {
+		// Parsed the way the entrypoint does: the parser used to drop everything from an empty argument on.
+		const instance = new EnvSetCommand('apify', 'env set', 'env');
+		instance['skipTelemetry'] = true;
+		instance['skipNotices'] = true;
+
+		await instance['_run'](
+			parseArgs({ ...instance['_buildParseArgsOption'](), args: ['API_KEY', ...extraArguments, '--dir', actorDir] }),
+		);
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			"apify env set doesn't read the value from the command line, so nothing was set.",
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+		expectNoValue(instance);
 	});
 
 	it('keeps the value argument out of help, and documents the one-line prompt', () => {
