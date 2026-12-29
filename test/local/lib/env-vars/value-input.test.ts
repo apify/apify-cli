@@ -203,6 +203,22 @@ describe('readEnvVarValue', () => {
 			expect(events).toEqual(['part', 'part', 'part', 'prompt closed']);
 		});
 
+		it('refuses a paste whose rest waits while the event loop is busy', async () => {
+			// The event loop is busy for longer than the quiet time while the rest of the paste waits. The late timer
+			// then runs before the waiting input is read, as it can with input on a terminal.
+			const { stream } = state;
+			answerPrompt(maskedInput, 'line 1', () => {
+				setImmediate(() => {
+					setImmediate(() => stream.emit('keypress', 'x', { sequence: 'x' }));
+
+					const busyUntil = Date.now() + 80;
+					while (Date.now() < busyUntil);
+				});
+			});
+
+			await expect(readMasked()).rejects.toHaveProperty('message', PASTE_ERROR);
+		});
+
 		it('takes a value that only blank lines follow', async () => {
 			// The line feed of a CRLF, an empty line, and a line of spaces.
 			answerPrompt(maskedInput, 'value', () => type('\n\r \t \r'));
