@@ -62,6 +62,8 @@ export const STATE_FILE_PATH = () => join(GLOBAL_CONFIGS_FOLDER(), 'state.json')
 
 export const TELEMETRY_FILE_PATH = () => join(GLOBAL_CONFIGS_FOLDER(), 'telemetry.json');
 
+export const LAST_PUSHED_SOURCES_FILE_PATH = () => join(GLOBAL_CONFIGS_FOLDER(), 'last-pushed-sources.json');
+
 export const ACTOR_RUNTIME_CONFIG_FILE_PATH = () => join(GLOBAL_CONFIGS_FOLDER(), 'actor-runtime', 'config.json');
 
 export const DEPRECATED_LOCAL_CONFIG_NAME = 'apify.json';

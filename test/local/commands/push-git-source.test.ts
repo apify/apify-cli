@@ -6,6 +6,7 @@ import { ACTOR_SOURCE_TYPES } from '@apify/consts';
 import { testRunCommand } from '../../../src/lib/command-framework/apify-command.js';
 import { LOCAL_CONFIG_PATH } from '../../../src/lib/consts.js';
 import { useConsoleSpy } from '../../__setup__/hooks/useConsoleSpy.js';
+import { useIsolatedGit } from '../../__setup__/hooks/useIsolatedGit.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
 import { resetCwdCaches } from '../../__setup__/reset-cwd-caches.js';
 
@@ -71,6 +72,8 @@ const { beforeAllCalls, afterAllCalls, joinPath } = useTempPath(actName, {
 });
 
 const { logMessages } = useConsoleSpy();
+
+useIsolatedGit('push-git-source-home');
 
 const { ActorsPushCommand } = await import('../../../src/commands/actors/push.js');
 

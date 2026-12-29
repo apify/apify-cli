@@ -1127,9 +1127,9 @@ FLAGS
       --dir=<value>              Directory where the
                                  Actor is located.
   -f, --force                    Push an Actor even
-                                 when the local files are older than the Actor on
-                                 the platform, or when the Actor builds from a Git
-                                 repository.
+                                 when its source changed on the platform since your
+                                 last push or pull, or when the Actor builds from a
+                                 Git repository.
       --json                     Format the command
                                  output as JSON.
       --open                     Whether to open the
