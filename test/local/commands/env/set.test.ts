@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 
+import { ApifyApiError } from 'apify-client';
 import stripAnsi from 'strip-ansi';
 
 import { EnvIndexCommand } from '../../../../src/commands/env/_index.js';
@@ -96,6 +97,17 @@ const expectNoValue = (instance: unknown) => {
 	expect(JSON.stringify((instance as Record<string, unknown>).telemetryData)).not.toContain(SECRET_VALUE);
 };
 
+// A real error of apify-client, not a look-alike: the command tells the errors apart by their class.
+const apiError = (status: number, data: unknown, attempt = 1) =>
+	ApifyApiError.fromResponse({ status, data, config: {}, headers: {} } as never, attempt);
+
+const alreadyExists = (attempt: number) =>
+	apiError(
+		403,
+		{ error: { type: 'env-var-already-exists', message: 'Environment variable with this name already exists' } },
+		attempt,
+	);
+
 // The temp dir differs per OS: on Windows it has "\\" and "~", which the suggested command quotes.
 const shellQuoted = (word: string) =>
 	/^[\w%+,./:@][\w%+,./:=@-]*$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
@@ -109,6 +121,15 @@ describe('apify env', () => {
 
 		expect(apifyCommands).toContain(EnvIndexCommand);
 		expect(EnvIndexCommand.subcommands).toEqual(expect.arrayContaining([EnvSetCommand, EnvRmCommand]));
+	});
+
+	it('lists set and rm with one short line each in its help', () => {
+		registerCommandForHelpGeneration('apify', EnvIndexCommand);
+		const help = stripAnsi(renderHelpForCommand(EnvIndexCommand));
+
+		expect(help.replace(/\s+/g, ' ')).toContain(
+			'env set Creates or updates an env var on an Actor version. env rm Deletes an env var from an Actor version. env push',
+		);
 	});
 });
 
@@ -129,16 +150,46 @@ describe('apify env set', () => {
 		expectNoValue(instance);
 	});
 
-	it('tells the user to drop a "-" argument, without suggesting a leak', async () => {
-		await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', args_value: '-', flags_dir: actorDir });
+	// A lone "-" isn't a way to ask for standard input here: it's an extra argument like any other.
+	describe.each([
+		['piped', false],
+		['not piped', true],
+	])('with a lone "-" after the name, and standard input %s', (_, isTTY) => {
+		const valueOnCommandLine =
+			"Error: apify env set doesn't read the value from the command line, so nothing was set. The extra argument may now be in your shell history; if it holds a secret, rotate it. Pass only the name, then type the value at the prompt or pipe it in.";
 
-		expect(process.exitCode).toBe(5);
-		const errors = logMessages.error.join('\n');
-		expect(errors).toContain('apify env set reads standard input by itself, so nothing was set. Drop the "-"');
-		expect(errors).toContain(`printf '%s' "$VALUE" | apify env set API_KEY --dir `);
-		expect(errors).not.toContain('rotate');
-		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
-		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+		beforeEach(() => {
+			stdin.isTTY = isTTY;
+			if (isTTY) stdin.data = undefined;
+		});
+
+		it('gets the same answer as any other extra argument, and sends no request', async () => {
+			const instance = await testRunCommand(EnvSetCommand, {
+				args_name: 'API_KEY',
+				args_value: '-',
+				flags_dir: actorDir,
+			});
+
+			expect(process.exitCode).toBe(5);
+			expect(logMessages.log).toEqual([]);
+			expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([valueOnCommandLine]);
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+			expect(maskedInput).not.toHaveBeenCalled();
+			expect(userInput).not.toHaveBeenCalled();
+			expect(envPlatform.writes).toEqual([]);
+			expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+			expectNoValue(instance);
+		});
+
+		it('prints nothing of a name that holds a value', async () => {
+			await testRunCommand(EnvSetCommand, { args_name: 'NAME=secretpart', args_value: '-', flags_dir: actorDir });
+
+			expect(process.exitCode).toBe(5);
+			expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([valueOnCommandLine]);
+			expect([...logMessages.log, ...logMessages.error].join('\n')).not.toContain('secretpart');
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+			expect(envPlatform.writes).toEqual([]);
+		});
 	});
 
 	it('keeps the value argument out of help, and documents the one-line prompt', () => {
@@ -151,7 +202,7 @@ describe('apify env set', () => {
 		expect(argumentsSection).toContain('name');
 		expect(argumentsSection).not.toMatch(/^\s+value\b/m);
 		expect(help).toContain('apify env set PRIVATE_KEY < key.pem');
-		expect(help.replace(/\s+/g, ' ')).toContain('cuts a pasted multi-line value at the first line');
+		expect(help.replace(/\s+/g, ' ')).toContain('refuses a pasted multi-line value');
 	});
 
 	it('keeps a plain value out of --json', async () => {
@@ -167,19 +218,73 @@ describe('apify env set', () => {
 		expectNoValue(instance);
 	});
 
-	it('keeps the value out of an API error that carries the request body', async () => {
-		const requestError = Object.assign(new Error('Request failed'), {
-			config: { data: JSON.stringify({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true }) },
+	describe.each([
+		['', {}],
+		[' with --json', { flags_json: true }],
+	])('when the write fails%s', (_, jsonFlags) => {
+		const expectOnlyThisError = (instance: unknown, name: string, reason: string) => {
+			expect(process.exitCode).toBe(1);
+			expect(logMessages.log).toEqual([]);
+			expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([
+				`Error: Couldn't set ${name} on tester/my-actor version 0.0: ${reason}`,
+			]);
+			expectNoValue(instance);
+		};
+
+		it.each([
+			[
+				'an API error without a type, whose message is the whole response body',
+				() => apiError(422, { request: { name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true } }),
+				'the API answered with status 422',
+			],
+			[
+				'a 400 of the API, whose message ends with the value it received',
+				() =>
+					apiError(400, {
+						error: { type: 'invalid-value', message: `Invalid value provided. Received "${SECRET_VALUE}"` },
+					}),
+				'the API answered with status 400 (invalid-value)',
+			],
+			[
+				'an error with a code that is not from the API',
+				() => Object.assign(new Error(`connect ECONNREFUSED after ${SECRET_VALUE} was sent`), { code: 'ECONNREFUSED' }),
+				'the request failed (ECONNREFUSED)',
+			],
+		])('keeps the value out of everything it prints for %s', async (_case, makeError, reason) => {
+			const error = makeError();
+			expect(error.message).toContain(SECRET_VALUE);
+			envPlatform.failNext('create', 'NEW_VAR', error);
+
+			const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, ...jsonFlags });
+
+			expectOnlyThisError(instance, 'NEW_VAR', reason);
+			expect(envPlatform.writes).toEqual([]);
 		});
-		envPlatform.failNext('create', 'NEW_VAR', requestError);
 
-		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+		it('keeps the value out of everything it prints for a failed update too', async () => {
+			const error = apiError(502, `<html>${JSON.stringify({ name: 'API_KEY', value: SECRET_VALUE })}</html>`);
+			expect(error.message).toContain(SECRET_VALUE);
+			envPlatform.failNext('update', 'API_KEY', error);
 
-		expect(process.exitCode).toBe(1);
-		expect(logMessages.error.join('\n')).toContain(
-			"Couldn't set NEW_VAR on tester/my-actor version 0.0: Request failed",
-		);
-		expectNoValue(instance);
+			const instance = await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', flags_dir: actorDir, ...jsonFlags });
+
+			expectOnlyThisError(instance, 'API_KEY', 'the API answered with status 502');
+			expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: 'old-secret', isSecret: true });
+		});
+
+		it('still prints the message of an API error that has a type and a status other than 400', async () => {
+			envPlatform.failNext(
+				'create',
+				'NEW_VAR',
+				apiError(403, {
+					error: { type: 'env-var-already-exists', message: 'Environment variable with this name already exists' },
+				}),
+			);
+
+			const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, ...jsonFlags });
+
+			expectOnlyThisError(instance, 'NEW_VAR', 'Environment variable with this name already exists');
+		});
 	});
 
 	it('creates a secret from stdin by default', async () => {
@@ -190,6 +295,40 @@ describe('apify env set', () => {
 		expect(logMessages.log.join('\n')).toContain('Created NEW_VAR (secret) on tester/my-actor version 0.0.');
 		expect(logMessages.error.join('\n')).toContain(rebuildReminder);
 		expect(process.exitCode).toBeUndefined();
+		expectNoValue(instance);
+	});
+
+	it('reports a create as done when it landed and the client\'s retry got "already exists"', async () => {
+		envPlatform.failNext('create', 'NEW_VAR', alreadyExists(2), { landed: true });
+
+		const instance = await testRunCommand(EnvSetCommand, {
+			args_name: 'NEW_VAR',
+			flags_dir: actorDir,
+			flags_plain: true,
+			flags_json: true,
+		});
+
+		expect(process.exitCode).toBeUndefined();
+		expect(envVarsOnPlatform().filter(({ name }) => name === 'NEW_VAR')).toEqual([
+			{ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: false },
+		]);
+		expect(envPlatform.writes).toEqual([{ method: 'update', actorId: 'actor-1', version: '0.0', name: 'NEW_VAR' }]);
+		expect(JSON.parse(logMessages.log.join('\n'))).toMatchObject({ ok: true, name: 'NEW_VAR', created: true });
+		expect(logMessages.error.join('\n')).toContain(rebuildReminder);
+		expectNoValue(instance);
+	});
+
+	it('still fails when someone else created the variable since the command looked', async () => {
+		envPlatform.failNext('create', 'NEW_VAR', alreadyExists(1));
+
+		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(1);
+		expect(envPlatform.writes).toEqual([]);
+		expect(logMessages.error.join('\n')).toContain(
+			"Couldn't set NEW_VAR on tester/my-actor version 0.0: Environment variable with this name already exists",
+		);
+		expect(logMessages.error.join('\n')).not.toContain(rebuildReminder);
 		expectNoValue(instance);
 	});
 
@@ -419,7 +558,7 @@ describe('apify env set', () => {
 
 		expect(process.exitCode).toBe(1);
 		expect(logMessages.error.join('\n')).toContain(
-			"Couldn't set NEW_VAR on tester/my-actor version 0.0: Request failed",
+			"Couldn't set NEW_VAR on tester/my-actor version 0.0: the request failed",
 		);
 		expect(logMessages.log).toEqual([]);
 		expectNoValue(instance);
@@ -450,12 +589,49 @@ describe('apify env set', () => {
 		expect(logMessages.log).toEqual([]);
 	});
 
+	it.each([
+		['a new variable', 'NEW_VAR'],
+		['an existing variable', 'API_KEY'],
+	])('stops on an empty --actor before any request, with a piped value for %s', async (_, name) => {
+		const instance = await testRunCommand(EnvSetCommand, { args_name: name, flags_dir: actorDir, flags_actor: '' });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			'--actor is empty. If the value comes from a shell variable, make sure the variable is set.',
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+		expect(envVarsOnPlatform()).toEqual([
+			{ name: 'LOG_LEVEL', value: 'debug', isSecret: false },
+			{ name: 'API_KEY', value: 'old-secret', isSecret: true },
+		]);
+		expectNoValue(instance);
+	});
+
+	it.each([
+		['empty', ''],
+		['only whitespace', '  '],
+	])('stops on a --version that is %s before any request, and before it asks for the value', async (_, version) => {
+		stdin.isTTY = true;
+
+		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, flags_version: version });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			'--version is empty. If the value comes from a shell variable, make sure the variable is set.',
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(maskedInput).not.toHaveBeenCalled();
+		expect(userInput).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+	});
+
 	it('masks the prompt in a terminal when the variable stays secret, also without --secret', async () => {
 		stdin.isTTY = true;
 
 		const instance = await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', flags_dir: actorDir });
 
-		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of API_KEY (one line):' });
+		expect(maskedInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of API_KEY (one line):' }));
 		expect(userInput).not.toHaveBeenCalled();
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: SECRET_VALUE, isSecret: true });
 		expectNoValue(instance);
@@ -466,7 +642,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
 
-		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR (one line):' });
+		expect(maskedInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of NEW_VAR (one line):' }));
 		expect(userInput).not.toHaveBeenCalled();
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true });
 	});
@@ -476,7 +652,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir, flags_secret: true });
 
-		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL (one line):' });
+		expect(maskedInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of LOG_LEVEL (one line):' }));
 		expect(userInput).not.toHaveBeenCalled();
 	});
 
@@ -485,7 +661,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, flags_plain: true });
 
-		expect(userInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR (one line):' });
+		expect(userInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of NEW_VAR (one line):' }));
 		expect(maskedInput).not.toHaveBeenCalled();
 	});
 
@@ -494,8 +670,29 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir });
 
-		expect(userInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL (one line):' });
+		expect(userInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of LOG_LEVEL (one line):' }));
 		expect(maskedInput).not.toHaveBeenCalled();
+	});
+
+	it('stops with exit code 5 when more text follows the first line at the prompt, and writes nothing', async () => {
+		stdin.isTTY = true;
+		// The prompt calls `validate` at the first Enter. The next line of the paste arrives meanwhile.
+		maskedInput.mockImplementation(async ({ validate }) => {
+			const valid = validate(SECRET_VALUE);
+			process.stdin.emit('keypress', 'x', { sequence: 'x' });
+			await valid;
+			return SECRET_VALUE;
+		});
+
+		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.log).toEqual([]);
+		expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([
+			`Error: More text followed the first line, so this looks like a pasted multi-line value. The prompt takes one line, so nothing was set. Read the value from a file: apify env set NEW_VAR --dir ${shellQuoted(actorDir)} < value.txt`,
+		]);
+		expect(envPlatform.writes).toEqual([]);
+		expectNoValue(instance);
 	});
 
 	it('sets a variable through stdin, lists it with env ls, and removes it with env rm', async () => {

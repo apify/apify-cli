@@ -4,7 +4,7 @@ import { promptContext, stdinCheckWrapper } from './_stdinCheckWrapper.js';
 
 interface UseUserInputInput {
 	message: string;
-	validate?: (value: string) => boolean | string;
+	validate?: (value: string) => boolean | string | Promise<boolean | string>;
 	default?: string;
 }
 
