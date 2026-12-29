@@ -76,10 +76,22 @@ describe('apify env ls', () => {
 
 		const output = logMessages.log.join('\n');
 		expect(output).toMatch(/LOG_LEVEL.*plain.*debug/);
-		expect(output).toMatch(/API_KEY.*secret.*hidden/);
+		expect(output).toMatch(/API_KEY.*secret.*\(hidden\)/);
 		expect(output.indexOf('LOG_LEVEL')).toBeLessThan(output.indexOf('API_KEY'));
 		expect(process.exitCode).toBeUndefined();
 		expectNoSecretValue(instance);
+	});
+
+	it('prints a plain value that is the word hidden without the brackets of a secret', async () => {
+		envPlatform.state.actors[0].versions[0].envVars.push({ name: 'MODE', value: 'hidden', isSecret: false });
+
+		await testRunCommand(EnvLsCommand, { flags_dir: actorDir });
+
+		const rows = logMessages.log.join('\n').split('\n');
+		const plainRow = rows.find((row) => row.includes('MODE'));
+		expect(plainRow).toMatch(/MODE.*plain.*hidden/);
+		expect(plainRow).not.toContain('(hidden)');
+		expect(rows.find((row) => row.includes('API_KEY'))).toMatch(/API_KEY.*secret.*\(hidden\)/);
 	});
 
 	it('names the Actor and version on stderr, so stdout holds only the table', async () => {
@@ -127,7 +139,7 @@ describe('apify env ls', () => {
 		it('shows the secret as hidden in the table', async () => {
 			const instance = await testRunCommand(EnvLsCommand, { flags_dir: actorDir });
 
-			expect(logMessages.log.join('\n')).toMatch(/API_KEY.*secret.*hidden/);
+			expect(logMessages.log.join('\n')).toMatch(/API_KEY.*secret.*\(hidden\)/);
 			expectNoSecretValue(instance);
 		});
 
