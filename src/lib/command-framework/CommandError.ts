@@ -90,7 +90,7 @@ export class CommandError extends Error {
 			}
 
 			case CommandErrorCode.NODEJS_ERR_PARSE_ARGS_UNKNOWN_OPTION: {
-				const match = /Unknown option '-(?<longForm>-)?(?<optionName>.+)'\.(?<nodeSuggestion>.*)/gi.exec(this.message);
+				const match = /Unknown option '-(?<longForm>-)?(?<optionName>.+)'\.(?<nodeSuggestion>.*)/gis.exec(this.message);
 
 				if (!match) {
 					throw new Error(
@@ -110,6 +110,17 @@ export class CommandError extends Error {
 				throw new Error('Not implemented');
 			}
 		}
+	}
+
+	/** The command's own answer to an option it doesn't know, when it has one. It replaces "Unknown flag provided". */
+	public getCommandAnswer(args: string[]): string | undefined {
+		if (this.code !== CommandErrorCode.NODEJS_ERR_PARSE_ARGS_UNKNOWN_OPTION) {
+			return undefined;
+		}
+
+		const { name, shortForm } = this.extractFlagNameFromMessage();
+
+		return this.command.onUnknownOption?.(shortForm ? `-${name}` : `--${name}`, args);
 	}
 
 	public getPrettyMessage(): string {

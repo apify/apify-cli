@@ -23,6 +23,10 @@ const typeName = (isSecret: boolean) => (isSecret ? 'secret' : 'plain');
 const shellQuote = (word: string) =>
 	/^[\w%+,./:@][\w%+,./:=@-]*$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 
+/** The answer to a value on the command line: an extra argument, or a word that the parser reads as an option. */
+const VALUE_ON_COMMAND_LINE =
+	"apify env set doesn't read the value from the command line, so nothing was set. The extra argument may now be in your shell history; if it holds a secret, rotate it. Pass only the name, then type the value at the prompt or pipe it in.";
+
 export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override name = 'set' as const;
 
@@ -90,6 +94,17 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 		}),
 	};
 
+	/**
+	 * A value with a leading dash reaches the parser as an option. It gets the answer of any other value on the
+	 * command line and is never echoed, unless it looks like a mistyped flag.
+	 */
+	static override onUnknownOption(option: string, args: string[]) {
+		// The parser reports "-M" for "-MARK", so a short flag counts only as a word of its own.
+		const looksLikeFlag = /^--[a-z\d-]{1,28}$/.test(option) || (/^-[a-z]$/i.test(option) && args.includes(option));
+
+		return looksLikeFlag ? undefined : VALUE_ON_COMMAND_LINE;
+	}
+
 	async run() {
 		const { name, value: valueArgument } = this.args;
 		const { secret, plain } = this.flags;
@@ -102,9 +117,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 
 		// Never echoed: it's probably the value.
 		if (valueArgument !== undefined) {
-			envFail(
-				"apify env set doesn't read the value from the command line, so nothing was set. The extra argument may now be in your shell history; if it holds a secret, rotate it. Pass only the name, then type the value at the prompt or pipe it in.",
-			);
+			envFail(VALUE_ON_COMMAND_LINE);
 		}
 
 		if (secret === false) {

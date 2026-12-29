@@ -261,6 +261,13 @@ export abstract class ApifyCommand<T extends typeof BuiltApifyCommand = typeof B
 
 	static hiddenAliases?: string[];
 
+	/**
+	 * Called when the parser meets an option the command doesn't know. `option` is what the parser reports: "--name"
+	 * for "--name=value", and "-M" for "-MARK". `args` are the raw arguments of the command. Return a message to print
+	 * it in place of "Unknown flag provided" and to exit with the code for invalid input.
+	 */
+	static onUnknownOption?(option: string, args: string[]): string | undefined;
+
 	protected telemetryData: TrackEventMap['cli_command'] = {} as never;
 
 	protected flags!: InferFlagsFromCommand<T['flags']>;
@@ -464,9 +471,9 @@ export abstract class ApifyCommand<T extends typeof BuiltApifyCommand = typeof B
 	}
 
 	/** A usage error never reaches `run()`, but it's still the command a later `apify feedback` is about. */
-	private async _recordUsageError() {
+	private async _recordUsageError(exitCode = 1) {
 		if (this._tracksLastCommand) {
-			await checkAndUpdateLastCommand(this.commandString, 1);
+			await checkAndUpdateLastCommand(this.commandString, exitCode);
 		}
 	}
 
