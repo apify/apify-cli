@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { ACTOR_ENV_VARS, APIFY_ENV_VARS } from '@apify/consts';
@@ -273,7 +273,8 @@ writeFileSync(String.raw\`${joinPath('result.txt')}\`, 'hello world');
 
 	describe('input tests', () => {
 		const actPath = joinPath('src/main.js');
-		const inputSchemaPath = joinPath('.actor', 'INPUT_SCHEMA.json');
+		// The template's actor.json points `inputSchema` at this file.
+		const inputSchemaPath = joinPath('.actor', 'input_schema.json');
 		const inputPath = joinPath(getLocalKeyValueStorePath(), 'INPUT.json');
 		const outputPath = joinPath(getLocalKeyValueStorePath(), 'OUTPUT');
 		const handPassedInput = JSON.stringify({ awesome: null });
@@ -282,8 +283,6 @@ writeFileSync(String.raw\`${joinPath('result.txt')}\`, 'hello world');
 			writeFileSync(actPath, INPUT_SCHEMA_ACTOR_SRC, { flag: 'w' });
 			mkdirSync(dirname(inputPath), { recursive: true });
 			mkdirSync(dirname(inputSchemaPath), { recursive: true });
-			// Drop the template's own schema, so the test does not depend on how the file system treats case.
-			rmSync(joinPath('.actor', 'input_schema.json'), { force: true });
 		});
 
 		it('throws when required field is not provided', async () => {

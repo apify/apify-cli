@@ -249,5 +249,71 @@ describe('apify validate-schema', () => {
 			expect(allMessages).toContain('Output schema is valid');
 			expect(allMessages).toContain('Key-Value Store schema is valid');
 		});
+
+		it('should read inputSchema, outputSchema, and storages.datasets, with the alias winning', async () => {
+			const actorDir = joinPath('.actor');
+			await mkdir(actorDir, { recursive: true });
+			await writeFile(join(actorDir, 'my_input.json'), await readFile(validInputSchemaPath, 'utf-8'));
+			await writeFile(join(actorDir, 'my_output.json'), await readFile(validOutputSchemaPath, 'utf-8'));
+			await writeFile(join(actorDir, 'dataset.json'), await readFile(validDatasetSchemaPath, 'utf-8'));
+			await writeFile(
+				join(actorDir, 'actor.json'),
+				JSON.stringify({
+					actorSpecification: 1,
+					name: 'test-actor',
+					version: '0.1',
+					input: './missing_input.json',
+					inputSchema: './my_input.json',
+					output: { properties: {} },
+					outputSchema: './my_output.json',
+					storages: { datasets: { default: './dataset.json', other: { fields: {}, views: {} } } },
+				}),
+			);
+
+			await testRunCommand(ValidateSchemaCommand, {});
+
+			const allMessages = logMessages.error.join('\n');
+			expect(allMessages).toContain(`Validating input schema at ${join(actorDir, 'my_input.json')}`);
+			expect(allMessages).toContain('Input schema is valid');
+			expect(allMessages).toContain(`Validating Output schema at ${join(actorDir, 'my_output.json')}`);
+			expect(allMessages).toContain('Output schema is valid');
+			expect(allMessages).toContain('Dataset "default" schema is valid');
+			expect(allMessages).toContain('Validating Dataset "other" schema');
+			expect(allMessages).toContain('Dataset schema is not valid');
+		});
+
+		it('should validate storages.dataset and skip storages.datasets.default when both are set', async () => {
+			await setupActorConfig(joinPath(), {});
+			const actorJsonPath = joinPath('.actor', 'actor.json');
+			const actorJson = JSON.parse(await readFile(actorJsonPath, 'utf-8'));
+			actorJson.storages = {
+				dataset: './dataset.json',
+				datasets: { default: { fields: {}, views: {} }, other: './dataset.json' },
+			};
+			await writeFile(actorJsonPath, JSON.stringify(actorJson));
+			await writeFile(joinPath('.actor', 'dataset.json'), await readFile(validDatasetSchemaPath, 'utf-8'));
+
+			await testRunCommand(ValidateSchemaCommand, {});
+
+			const allMessages = logMessages.error.join('\n');
+			expect(allMessages).toContain('Validating Dataset schema');
+			expect(allMessages).not.toContain('Dataset "default"');
+			expect(allMessages).toContain('Dataset "other" schema is valid');
+			expect(allMessages).not.toContain('is not valid');
+		});
+
+		it('should skip storages.datasets when it is not an object', async () => {
+			await setupActorConfig(joinPath(), {});
+			const actorJsonPath = joinPath('.actor', 'actor.json');
+			const actorJson = JSON.parse(await readFile(actorJsonPath, 'utf-8'));
+			actorJson.storages = { datasets: './dataset.json' };
+			await writeFile(actorJsonPath, JSON.stringify(actorJson));
+
+			await testRunCommand(ValidateSchemaCommand, {});
+
+			const allMessages = logMessages.error.join('\n');
+			expect(allMessages).toContain('Input schema is valid');
+			expect(allMessages).not.toContain('Dataset');
+		});
 	});
 });

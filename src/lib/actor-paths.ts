@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'n
 
 import { ACTOR_SPECIFICATION_FOLDER } from './consts.js';
 import { isOutside, realPath, toPosix } from './docker-context.js';
+import { isRecord } from './utils.js';
 
 /**
  * An `error` would fail the build or build the wrong thing, so push stops. A `warning` is a path the platform cannot
@@ -61,10 +62,6 @@ interface PathField {
 	field: string;
 	value: string;
 	caseInsensitive: boolean;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null;
 }
 
 /** Every file-path field the platform resolves relative to `.actor/`; an inline schema object is not a path. */

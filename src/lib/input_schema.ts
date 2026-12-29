@@ -14,7 +14,7 @@ import {
 import { ACTOR_SPECIFICATION_FOLDER, LOCAL_CONFIG_PATH } from './consts.js';
 import { writeKvsRecord } from './kvs-metadata.js';
 import { info, warning } from './outputs.js';
-import { Ajv2019, getJsonFileContent, getLocalConfig, getLocalKeyValueStorePath } from './utils.js';
+import { Ajv2019, getJsonFileContent, getLocalConfig, getLocalKeyValueStorePath, isRecord } from './utils.js';
 
 const DEFAULT_INPUT_SCHEMA_PATHS = [
 	'.actor/INPUT_SCHEMA.json',
@@ -47,16 +47,18 @@ export const readInputSchema = async ({
 	}
 
 	const localConfig = getLocalConfig(cwd);
+	// When both are set, `inputSchema` wins.
+	const inputRef = localConfig?.inputSchema || localConfig?.input;
 
-	if (typeof localConfig?.input === 'object' && localConfig.input !== null) {
+	if (typeof inputRef === 'object' && inputRef !== null) {
 		return {
-			inputSchema: localConfig.input as Record<string, unknown>,
+			inputSchema: inputRef as Record<string, unknown>,
 			inputSchemaPath: null,
 		};
 	}
 
-	if (typeof localConfig?.input === 'string') {
-		const fullPath = join(cwd, ACTOR_SPECIFICATION_FOLDER, localConfig.input);
+	if (typeof inputRef === 'string') {
+		const fullPath = join(cwd, ACTOR_SPECIFICATION_FOLDER, inputRef);
 		const schema = getJsonFileContent(fullPath);
 
 		if (!schema) {
@@ -189,6 +191,9 @@ export const readStorageSchema = ({
 	return null;
 };
 
+/** When both are set, `outputSchema` wins. */
+export const getOutputSchemaRef = (config: ReturnType<typeof getLocalConfig>) => config?.outputSchema || config?.output;
+
 /**
  * Read the Dataset schema from the Actor config.
  * Thin wrapper around `readStorageSchema` for backwards compatibility.
@@ -198,7 +203,16 @@ export const readDatasetSchema = ({
 }: {
 	cwd: string;
 }): { datasetSchema: Record<string, unknown>; datasetSchemaPath: string | null } | null => {
-	const result = readStorageSchema({ cwd, key: 'dataset', label: 'Dataset' });
+	const result = readStorageSchema({
+		cwd,
+		key: 'dataset',
+		label: 'Dataset',
+		getRef: (config) => {
+			if (!isRecord(config?.storages)) return undefined;
+			const { dataset, datasets } = config.storages;
+			return dataset || (isRecord(datasets) ? datasets.default : undefined);
+		},
+	});
 
 	if (!result) {
 		return null;
@@ -212,7 +226,7 @@ export const readDatasetSchema = ({
 
 /**
  * Read the Output schema from the Actor config.
- * Thin wrapper around `readStorageSchema` — reads `output` from the top-level config
+ * Thin wrapper around `readStorageSchema` — reads `outputSchema` or `output` from the top-level config
  * rather than `storages.<key>`.
  */
 export const readOutputSchema = ({
@@ -220,7 +234,7 @@ export const readOutputSchema = ({
 }: {
 	cwd: string;
 }): { outputSchema: Record<string, unknown>; outputSchemaPath: string | null } | null => {
-	const result = readStorageSchema({ cwd, key: 'output', label: 'Output', getRef: (config) => config?.output });
+	const result = readStorageSchema({ cwd, key: 'output', label: 'Output', getRef: getOutputSchemaRef });
 
 	if (!result) {
 		return null;

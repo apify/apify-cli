@@ -273,6 +273,24 @@ describe('apify actor generate-schema-types', () => {
 			expect(generatedFile).toContain('price');
 		});
 
+		it('should generate types from storages.datasets.default in actor.json', async () => {
+			const outputDir = joinPath('ds-output-datasets');
+			await setupActorConfig(joinPath(), {});
+			const actorJsonPath = joinPath('.actor', 'actor.json');
+			const actorJson = JSON.parse(await readFile(actorJsonPath, 'utf-8'));
+			actorJson.storages = { datasets: { default: './dataset.json' } };
+			await writeFile(actorJsonPath, JSON.stringify(actorJson));
+			await writeFile(joinPath('.actor', 'dataset.json'), await readFile(validDatasetSchemaPath, 'utf-8'));
+
+			await testRunCommand(ActorGenerateSchemaTypesCommand, {
+				flags_output: outputDir,
+			});
+
+			const generatedFile = await readFile(joinPath('ds-output-datasets', 'dataset.ts'), 'utf-8');
+			expect(generatedFile).toContain('export interface');
+			expect(generatedFile).toContain('price');
+		});
+
 		it('should generate types from dataset schema embedded in actor.json', async () => {
 			const outputDir = joinPath('ds-output-embedded');
 			await setupActorConfig(joinPath(), {
