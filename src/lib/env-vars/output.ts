@@ -34,7 +34,7 @@ export function renderEnvVarTable(envVars: PlatformEnvVar[]): string {
 		table.pushRow({
 			Name: chalk.cyan(escapeControlChars(envVar.name)),
 			Type: envVar.isSecret ? 'secret' : 'plain',
-			Value: envVar.isSecret ? chalk.gray('hidden') : escapeControlChars(envVar.value ?? ''),
+			Value: envVar.isSecret ? chalk.gray('(hidden)') : escapeControlChars(envVar.value ?? ''),
 		});
 	}
 
