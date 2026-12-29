@@ -66,7 +66,7 @@ export class EnvSetCommand extends ApifyCommand<typeof EnvSetCommand> {
 	static override interactive = true;
 
 	static override interactiveNote =
-		'Prompts for the value in a terminal. The prompt takes one line and cuts a pasted multi-line value at the first line, so redirect a multi-line value from a file: apify env set PRIVATE_KEY < key.pem. Without a terminal, or in CI, reads the value from standard input and drops one trailing line break.';
+		'Prompts for the value in a terminal. The prompt takes one line and refuses a pasted multi-line value, so redirect a multi-line value from a file: apify env set PRIVATE_KEY < key.pem. Without a terminal, or in CI, reads the value from standard input and drops one trailing line break.';
 
 	static override args = {
 		name: Args.string({
