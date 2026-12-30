@@ -88,15 +88,32 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 			description: "Also delete variables on the platform that aren't in .env.",
 			default: false,
 		}),
+		secret: Flags.boolean({
+			description:
+				'Create new env vars as secrets. This is the default, so the flag only says it out loud. Existing env vars keep their type.',
+			required: false,
+		}),
 		plain: Flags.boolean({
 			description: 'Create new variables as plain text instead of secrets. Existing variables keep their type.',
-			default: false,
+			required: false,
 		}),
 		...YesFlag(),
 	};
 
 	async run() {
-		const { json, prune, plain, yes } = this.flags;
+		const { json, prune, secret, plain, yes } = this.flags;
+
+		if (secret === false) {
+			envFail("apify env push doesn't take --no-secret. To create new env vars as plain text, pass --plain.");
+		}
+
+		if (plain === false) {
+			envFail("apify env push doesn't take --no-plain. To create new env vars as secrets, pass --secret.");
+		}
+
+		if (secret && plain) {
+			envFail('Pass either --secret or --plain, not both.');
+		}
 
 		const target = await resolveEnvTarget(this.flags);
 		const dotEnv = readDotEnv(target.actorDir);
@@ -119,7 +136,7 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 		}
 
 		const platform = skipInvalidDotEnvNames(await listPlatformEnvVars(target));
-		const steps = planEnvPush(compareEnvVars(dotEnv.vars, platform), { prune, plain });
+		const steps = planEnvPush(compareEnvVars(dotEnv.vars, platform), { prune, plain: Boolean(plain) });
 		const writes = envPushWrites(steps);
 
 		const printJson = (confirmed: boolean, changes: EnvPushChange[] = steps) => {

@@ -33,6 +33,7 @@ vitest.mock('../../../../src/lib/utils.js', async (importOriginal) => {
 });
 
 const { envPlatform } = await import('../../../__setup__/env-platform-mock.js');
+const { getLoggedClientOrThrow } = await import('../../../../src/lib/utils.js');
 
 const SECRET_VALUE = 's3cr3t-sentinel';
 const NEW_SECRET_VALUE = 'n3w-s3cr3t-sentinel';
@@ -54,6 +55,7 @@ beforeEach(() => {
 	process.exitCode = undefined;
 	resetCwdCaches();
 	yesNoConfirm.mockClear();
+	vitest.mocked(getLoggedClientOrThrow).mockClear();
 	envPlatform.reset();
 	envPlatform.state.actors.push({
 		id: 'actor-1',
@@ -129,6 +131,46 @@ describe('apify env push', () => {
 		expect(envVarOnPlatform('NEW_VAR')).toMatchObject({ isSecret: false });
 		expect(envVarOnPlatform('API_KEY')).toMatchObject({ isSecret: true });
 		expect(envVarOnPlatform('CHANGED')).toMatchObject({ isSecret: false });
+	});
+
+	it('creates new variables as secrets with --secret and keeps the type of existing ones', async () => {
+		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\nAPI_KEY=${NEW_SECRET_VALUE}\nCHANGED=${PLAIN_VALUE}\n`);
+
+		const instance = await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true, flags_secret: true });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(envVarOnPlatform('NEW_VAR')).toEqual({ name: 'NEW_VAR', value: NEW_SECRET_VALUE, isSecret: true });
+		expect(envVarOnPlatform('API_KEY')).toEqual({ name: 'API_KEY', value: NEW_SECRET_VALUE, isSecret: true });
+		expect(envVarOnPlatform('CHANGED')).toEqual({ name: 'CHANGED', value: PLAIN_VALUE, isSecret: false });
+		expectNoValues(instance);
+	});
+
+	it.each([
+		[
+			'--no-secret',
+			{ flags_secret: false },
+			"apify env push doesn't take --no-secret. To create new env vars as plain text, pass --plain.",
+		],
+		[
+			'--no-plain',
+			{ flags_plain: false },
+			"apify env push doesn't take --no-plain. To create new env vars as secrets, pass --secret.",
+		],
+		[
+			'--secret together with --plain',
+			{ flags_secret: true, flags_plain: true },
+			'Pass either --secret or --plain, not both.',
+		],
+	])('refuses %s with exit code 5, before any request', async (_, flags, message) => {
+		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
+
+		await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true, ...flags });
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain(message);
+		expect(stdout()).toBe('');
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
 	});
 
 	it('deletes variables that are not in .env with --prune, after the other writes', async () => {

@@ -1420,7 +1420,8 @@ DESCRIPTION
 
 USAGE
   $ apify env push [--actor <value>] [--dir <value>] [--json]
-                   [--plain] [--profile <value>] [--prune] [-v <value>] [-y]
+                   [--plain] [--profile <value>] [--prune] [--secret]
+                   [-v <value>] [-y]
 
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
@@ -1435,6 +1436,9 @@ FLAGS
                          command, by name or user ID. See "apify auth list".
       --prune            Also delete variables on the platform
                          that aren't in .env.
+      --secret           Create new env vars as secrets. This is
+                         the default, so the flag only says it out loud. Existing
+                         env vars keep their type.
   -v, --version=<value>  Actor version. In an Actor directory
                          it defaults to "version" in '.actor/actor.json', then to
                          0.0. With --actor it defaults to the Actor's only version;
