@@ -78,8 +78,9 @@ writeFileSync(String.raw\`${resultPath}\`, JSON.stringify(Object.fromEntries(nam
 		rmSync(resultPath, { force: true });
 	});
 
+	// No vitest.unstubAllEnvs() here: useAuthSetup() calls it after its cleanup. Called first, it makes that cleanup
+	// delete the developer's real ~/.apify.
 	afterEach(() => {
-		vitest.unstubAllEnvs();
 		process.exitCode = undefined;
 		commandProcess.exitCode = undefined;
 	});
