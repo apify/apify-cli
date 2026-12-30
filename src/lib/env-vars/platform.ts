@@ -93,7 +93,7 @@ export function validateEnvVarName(name: string, { takesValue = false } = {}): v
 /** Fails when the value is empty or too long. The message names the variable, never the value. */
 export function validateEnvVarValue(name: string, value: string): void {
 	if (!value.length) {
-		envFail(`The value of ${name} is empty. Env vars on the Apify platform need a value.`);
+		envFail(`The value of ${name} is empty, so nothing was set.`);
 	}
 
 	if (value.length > MAX_ENV_VAR_VALUE_LENGTH) {
