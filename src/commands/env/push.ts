@@ -7,7 +7,7 @@ import { Flags, YesFlag } from '../../lib/command-framework/flags.js';
 import type { EnvPushAction, EnvPushStep } from '../../lib/env-vars/diff.js';
 import { compareEnvVars, envPushWrites, planEnvPush } from '../../lib/env-vars/diff.js';
 import { failOnMalformedLines, readDotEnv } from '../../lib/env-vars/dotenv.js';
-import { envFail } from '../../lib/env-vars/errors.js';
+import { describeWriteError, envFail } from '../../lib/env-vars/errors.js';
 import { envTargetFlags } from '../../lib/env-vars/flags.js';
 import {
 	describeTarget,
@@ -185,8 +185,8 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 					stdout: !json,
 				});
 			} catch (err) {
-				// Only the message, so nothing else the error carries can reach the output.
-				const { message } = err as Error;
+				// A delete sends no value, so its error can't repeat one.
+				const message = step.action === 'remove' ? (err as Error).message : describeWriteError(err);
 				results.set(step.name, { ...step, result: 'failed', error: message });
 				simpleLog({ message: `${chalk.red('✘')} Couldn't ${text.failed} ${step.name}: ${message}`, stdout: !json });
 			}

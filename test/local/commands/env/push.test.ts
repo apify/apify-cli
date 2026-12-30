@@ -3,8 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 
+import { ApifyApiError } from 'apify-client';
+import stripAnsi from 'strip-ansi';
+
 import { EnvPushCommand } from '../../../../src/commands/env/push.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { describeWriteError } from '../../../../src/lib/env-vars/errors.js';
 import { actorJsonMtimeMs, HOUR_MS, pushWouldAskForForce } from '../../../__setup__/env-push-time.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
@@ -91,6 +95,10 @@ const expectNoValues = (instance: unknown) => {
 		expect(JSON.stringify((instance as Record<string, unknown>).telemetryData)).not.toContain(value);
 	}
 };
+
+// A real error of apify-client, not a look-alike: the command tells the errors apart by their class.
+const apiError = (status: number, data: unknown) =>
+	ApifyApiError.fromResponse({ status, data, config: {}, headers: {} } as never, 1);
 
 describe('apify env push', () => {
 	it('adds, updates, and replaces with --yes, and keeps variables only on the platform', async () => {
@@ -328,14 +336,14 @@ describe('apify env push', () => {
 		expect(process.exitCode).toBe(1);
 		expect(envPlatform.writes.map(({ name }) => name)).toEqual(['NEW_VAR', 'CHANGED']);
 		expect(envVarOnPlatform('API_KEY')).toMatchObject({ value: SECRET_VALUE });
-		expect(stderr()).toContain("Couldn't replace API_KEY: Concurrent update");
+		expect(stderr()).toContain("Couldn't replace API_KEY: the request failed");
 		expect(stderr()).toContain('Pushed 2 of 3 changes.');
 		expect(stderr()).toContain('Rebuild the Actor before runs see the change');
 
 		const output = JSON.parse(stdout());
 		expect(output).toMatchObject({ ok: false, operation: 'env.push', prune: false, confirmed: true });
 		expect(output.changes).toEqual([
-			{ name: 'API_KEY', action: 'replace-secret', isSecret: true, result: 'failed', error: 'Concurrent update' },
+			{ name: 'API_KEY', action: 'replace-secret', isSecret: true, result: 'failed', error: 'the request failed' },
 			{ name: 'CHANGED', action: 'update', isSecret: false, result: 'done' },
 			{ name: 'NEW_VAR', action: 'add', isSecret: true, result: 'done' },
 			{ name: 'OLD_VAR', action: 'keep', isSecret: false },
@@ -344,30 +352,99 @@ describe('apify env push', () => {
 		expectNoValues(instance);
 	});
 
-	it('prints only the error message of a failed write, never the request body', async () => {
-		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
-		const networkError = Object.assign(new Error('Network Error'), {
-			config: { data: JSON.stringify({ name: 'NEW_VAR', value: NEW_SECRET_VALUE, isSecret: true }) },
-		});
-		envPlatform.failNext('create', 'NEW_VAR', networkError);
+	describe.each([
+		['', false],
+		[' with --json', true],
+	])('when a write fails%s', (_, json) => {
+		const WRITES = [
+			{ method: 'create', name: 'NEW_VAR', verb: 'add', change: { action: 'add', isSecret: true } },
+			{ method: 'update', name: 'CHANGED', verb: 'update', change: { action: 'update', isSecret: false } },
+			{ method: 'update', name: 'API_KEY', verb: 'replace', change: { action: 'replace-secret', isSecret: true } },
+		] as const;
 
-		const instance = await testRunCommand(EnvPushCommand, {
-			flags_dir: actorDir,
-			flags_yes: true,
-			flags_json: true,
+		const ERRORS = [
+			{
+				kind: 'a 400 that repeats the value',
+				makeError: () =>
+					apiError(400, {
+						error: { type: 'invalid-value', message: `Invalid value provided. Received "${NEW_SECRET_VALUE}"` },
+					}),
+				reason: 'the API answered with status 400 (invalid-value)',
+			},
+			{
+				kind: 'a 422 that repeats the request',
+				makeError: () => apiError(422, { request: { value: NEW_SECRET_VALUE } }),
+				reason: 'the API answered with status 422',
+			},
+			{
+				kind: 'a 502 that is not JSON',
+				makeError: () => apiError(502, `<html>${NEW_SECRET_VALUE}</html>`),
+				reason: 'the API answered with status 502',
+			},
+			{
+				kind: 'a network error with a code',
+				makeError: () =>
+					Object.assign(new Error(`connect ECONNREFUSED after ${NEW_SECRET_VALUE} was sent`), { code: 'ECONNREFUSED' }),
+				reason: 'the request failed (ECONNREFUSED)',
+			},
+		];
+
+		const expectFailedWrite = (name: string, verb: string, change: object, reason: string) => {
+			expect(process.exitCode).toBe(1);
+			expect(envPlatform.writes).toEqual([]);
+			const printed = stripAnsi(json ? stderr() : stdout());
+			expect(printed.split('\n')).toContain(`✘ Couldn't ${verb} ${name}: ${reason}`);
+			expect(printed).toContain('Pushed 0 of 1 changes.');
+			expect(stderr()).not.toContain('Rebuild the Actor');
+			if (json) {
+				expect(JSON.parse(stdout()).changes).toContainEqual({ name, ...change, result: 'failed', error: reason });
+			}
+		};
+
+		it.each(WRITES.flatMap((write) => ERRORS.map((error) => ({ ...write, ...error }))))(
+			'keeps the value out of everything it prints for $change.action and $kind',
+			async ({ method, name, verb, change, makeError, reason }) => {
+				const error = makeError();
+				expect(error.message).toContain(NEW_SECRET_VALUE);
+				expect(describeWriteError(error)).toBe(reason);
+				writeDotEnv(`${name}=${NEW_SECRET_VALUE}\n`);
+				envPlatform.failNext(method, name, error);
+
+				const instance = await testRunCommand(EnvPushCommand, {
+					flags_dir: actorDir,
+					flags_yes: true,
+					flags_json: json,
+				});
+
+				expectFailedWrite(name, verb, change, reason);
+				expectNoValues(instance);
+			},
+		);
+
+		it('still prints the message of an API error that has a type and a status other than 400', async () => {
+			const message = 'Environment variable with this name already exists';
+			writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
+			envPlatform.failNext('create', 'NEW_VAR', apiError(403, { error: { type: 'env-var-already-exists', message } }));
+
+			await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true, flags_json: json });
+
+			expectFailedWrite('NEW_VAR', 'add', { action: 'add', isSecret: true }, message);
 		});
 
-		expect(process.exitCode).toBe(1);
-		expect(stderr()).toContain("Couldn't add NEW_VAR: Network Error");
-		expect(JSON.parse(stdout()).changes).toContainEqual({
-			name: 'NEW_VAR',
-			action: 'add',
-			isSecret: true,
-			result: 'failed',
-			error: 'Network Error',
+		it('still prints the message of a failed delete, which sends no value', async () => {
+			envPlatform.state.actors[0].versions[0].envVars = [{ name: 'OLD_VAR', value: 'old', isSecret: false }];
+			writeDotEnv('EMPTY=\n');
+			envPlatform.failNext('delete', 'OLD_VAR', new Error('Request failed'));
+
+			await testRunCommand(EnvPushCommand, {
+				flags_dir: actorDir,
+				flags_yes: true,
+				flags_prune: true,
+				flags_json: json,
+			});
+
+			expectFailedWrite('OLD_VAR', 'delete', { action: 'remove', isSecret: false }, 'Request failed');
 		});
-		expect(stderr()).not.toContain('Rebuild the Actor');
-		expectNoValues(instance);
 	});
 
 	it('prints the plan to stderr and only JSON on stdout with --json and a prompt', async () => {
