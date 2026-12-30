@@ -13,9 +13,16 @@ import { actorJsonMtimeMs, HOUR_MS, pushWouldAskForForce } from '../../../__setu
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
 
+// A terminal outside CI unless a test says otherwise, so the tests don't depend on where the suite runs.
+const terminal = vitest.hoisted(() => ({ isTTY: true, isCI: false }));
+vitest.mock('../../../../src/lib/hooks/useStdin.js', () => ({
+	useStdin: async () => ({ isTTY: terminal.isTTY, hasData: !terminal.isTTY, waitDelay: 0, stream: process.stdin }),
+}));
 vitest.mock('ci-info', async (importOriginal) => ({
 	...(await importOriginal<typeof import('ci-info')>()),
-	isCI: true,
+	get isCI() {
+		return terminal.isCI;
+	},
 }));
 
 // Runs the real prompt wrapper by default; a test answers the prompt with `mockResolvedValueOnce`.
@@ -58,6 +65,8 @@ beforeEach(() => {
 	originalExitCode = process.exitCode;
 	process.exitCode = undefined;
 	resetCwdCaches();
+	terminal.isTTY = true;
+	terminal.isCI = false;
 	yesNoConfirm.mockClear();
 	vitest.mocked(getLoggedClientOrThrow).mockClear();
 	envPlatform.reset();
@@ -289,15 +298,47 @@ describe('apify env push', () => {
 		expectNoValues(instance);
 	});
 
-	it('fails without --yes when there is no terminal, and writes nothing', async () => {
-		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
+	it.each(
+		[
+			{ where: 'when there is no terminal', state: { isTTY: false } },
+			{ where: 'in CI, also in a terminal', state: { isCI: true } },
+		].flatMap((environment) =>
+			[
+				{ what: 'something to push', dotEnv: `NEW_VAR=${NEW_SECRET_VALUE}\n` },
+				{ what: 'nothing to push', dotEnv: 'SAME=same-value\n' },
+			].flatMap((content) => [
+				{ ...environment, ...content, json: false },
+				{ ...environment, ...content, json: true },
+			]),
+		),
+	)(
+		'fails without --yes $where, with exit code 5 and before any request ($what, --json: $json)',
+		async ({ state, dotEnv, json }) => {
+			Object.assign(terminal, state);
+			writeDotEnv(dotEnv);
 
-		const instance = await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_prune: true });
+			const instance = await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_json: json });
 
-		expect(process.exitCode).toBe(1);
-		expect(stderr()).toContain('To push without a prompt, pass --yes.');
-		expect(envPlatform.writes).toEqual([]);
-		expectNoValues(instance);
+			expect(process.exitCode).toBe(5);
+			expect(stderr()).toContain(
+				'apify env push asks before it changes anything. To push without a prompt, pass --yes.',
+			);
+			expect(stdout()).toBe('');
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+			expect(yesNoConfirm).not.toHaveBeenCalled();
+			expect(envPlatform.writes).toEqual([]);
+			expectNoValues(instance);
+		},
+	);
+
+	it('pushes with --yes in CI without a terminal', async () => {
+		Object.assign(terminal, { isTTY: false, isCI: true });
+		writeDotEnv('NEW_VAR=x\n');
+
+		await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(envPlatform.writes.map(({ name }) => name)).toEqual(['NEW_VAR']);
 	});
 
 	it('asks before pushing and pushes nothing when declined', async () => {

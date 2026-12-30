@@ -1,6 +1,7 @@
 import process from 'node:process';
 
 import chalk from 'chalk';
+import { isCI } from 'ci-info';
 
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Flags, YesFlag } from '../../lib/command-framework/flags.js';
@@ -28,8 +29,11 @@ import { keepLocalCopyCurrentForPush } from '../../lib/env-vars/push-time.js';
 import type { EnvTarget } from '../../lib/env-vars/target.js';
 import { resolveEnvTarget } from '../../lib/env-vars/target.js';
 import { useYesNoConfirm } from '../../lib/hooks/user-confirmations/useYesNoConfirm.js';
+import { useStdin } from '../../lib/hooks/useStdin.js';
 import { error, info, simpleLog, success } from '../../lib/outputs.js';
 import { printJsonToStdout } from '../../lib/utils.js';
+
+const YES_REQUIRED = 'apify env push asks before it changes anything. To push without a prompt, pass --yes.';
 
 interface EnvPushChange extends EnvPushStep {
 	result?: 'done' | 'failed';
@@ -80,7 +84,8 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 
 	static override interactive = true;
 
-	static override interactiveNote = 'Shows the changes and asks before it makes them. Pass --yes to skip the prompt.';
+	static override interactiveNote =
+		'Shows the changes and asks before it makes them. Pass --yes to skip the prompt. Without a terminal, or in CI, --yes is required.';
 
 	static override flags = {
 		...envTargetFlags,
@@ -113,6 +118,11 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 
 		if (secret && plain) {
 			envFail('Pass either --secret or --plain, not both.');
+		}
+
+		// Nobody can answer the prompt without a terminal or in CI, so the command stops before any request.
+		if (!yes && (isCI || !(await useStdin()).isTTY)) {
+			envFail(YES_REQUIRED);
 		}
 
 		const target = await resolveEnvTarget(this.flags);
@@ -164,7 +174,7 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 			message: `Push these changes to ${describeTarget(target)}?`,
 			default: false,
 			preAnswered: yes || undefined,
-			errorMessageForStdin: 'apify env push asks before it changes anything. To push without a prompt, pass --yes.',
+			errorMessageForStdin: YES_REQUIRED,
 		});
 
 		if (!confirmed) {
