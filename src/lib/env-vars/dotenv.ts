@@ -49,11 +49,11 @@ const findInlineComment = (text: string) => {
  * last-line value into wrong variables. The CLI has its own parser because `engines` (>=22) still allows those
  * versions, because `util.parseEnv` can't report malformed lines by number, and because it ends an unquoted value at
  * any `#`: it reads `PASSWORD=abc#123` as `abc`.
- * Here, a `#` in an unquoted value starts a comment only right after a space or a tab, as in a shell and in Docker
- * Compose. Also unlike `util.parseEnv`, a value of only spaces is empty instead of taking the next line,
- * `export NAME=` sets `NAME`, and an indented comment is always a comment. A line that isn't `NAME=value` with a valid
- * env var name isn't in `vars`: only its number is kept, so its content is never printed. Neither is a value with a
- * NUL character, which a process can't get in its environment.
+ * Here, a `#` in an unquoted value starts a comment only right after a space or a tab, as in a shell. Also unlike
+ * `util.parseEnv`, a value of only spaces is empty instead of taking the next line, `export NAME=` sets `NAME`, and
+ * an indented comment is always a comment. A line that isn't `NAME=value` with a valid env var name isn't in `vars`:
+ * only its number is kept, so its content is never printed. Neither is a value with a NUL character, which a process
+ * can't get in its environment.
  */
 export function parseDotEnv(content: string): Pick<DotEnvFile, 'vars' | 'malformedLines'> {
 	const lines = content.replaceAll('\r', '').split('\n');
