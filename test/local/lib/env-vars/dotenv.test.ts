@@ -177,7 +177,7 @@ describe('readDotEnv', () => {
 				'TRAILING="x" trailing',
 				"SINGLE='a\\nb'",
 				'BACKTICK=`a\\nb`',
-				'OPEN="abc',
+				'OPEN="abc #1',
 				'AFTER=1',
 				'',
 			].join('\n'),
@@ -188,7 +188,7 @@ describe('readDotEnv', () => {
 			TRAILING: 'x',
 			SINGLE: 'a\\nb',
 			BACKTICK: 'a\\nb',
-			OPEN: '"abc',
+			OPEN: '"abc #1',
 			AFTER: '1',
 		});
 		expect(dotEnv.malformedLines).toEqual([]);
