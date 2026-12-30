@@ -32,15 +32,25 @@ const trimSpaces = (text: string) => {
 	return text.slice(start, end);
 };
 
+/** Where the comment after an unquoted value starts: at the first `#` right after a space or a tab. -1 without one. */
+const findInlineComment = (text: string) => {
+	for (let hash = text.indexOf('#'); hash !== -1; hash = text.indexOf('#', hash + 1)) {
+		if (isSpace(text[hash - 1])) return hash;
+	}
+	return -1;
+};
+
 /**
- * Parses .env content like `util.parseEnv` on Node.js 22.16 and later, on every Node.js version: on 22.1 to 22.15 and
- * 23, `util.parseEnv` turns a line without `=`, an indented comment, or `=` in a last-line value into wrong variables.
- * The CLI has its own parser because `engines` (>=22) still allows those versions, and because `util.parseEnv` can't
- * report malformed lines by number. Revisit it when `engines` no longer allows them.
- * Unlike `util.parseEnv`, a value of only spaces is empty instead of taking the next line, `export NAME=` sets `NAME`,
- * and an indented comment is always a comment. A line that isn't `NAME=value` with a valid env var name isn't in
- * `vars`: only its number is kept, so its content is never printed. Neither is a value with a NUL character, which a
- * process can't get in its environment.
+ * Parses .env content like `util.parseEnv` on Node.js 22.16 and later, with the differences below, on every Node.js
+ * version: on 22.1 to 22.15 and 23, `util.parseEnv` turns a line without `=`, an indented comment, or `=` in a
+ * last-line value into wrong variables. The CLI has its own parser because `engines` (>=22) still allows those
+ * versions, because `util.parseEnv` can't report malformed lines by number, and because it ends an unquoted value at
+ * any `#`: it reads `PASSWORD=abc#123` as `abc`.
+ * Here, a `#` in an unquoted value starts a comment only right after a space or a tab, as in a shell and in Docker
+ * Compose. Also unlike `util.parseEnv`, a value of only spaces is empty instead of taking the next line,
+ * `export NAME=` sets `NAME`, and an indented comment is always a comment. A line that isn't `NAME=value` with a valid
+ * env var name isn't in `vars`: only its number is kept, so its content is never printed. Neither is a value with a
+ * NUL character, which a process can't get in its environment.
  */
 export function parseDotEnv(content: string): Pick<DotEnvFile, 'vars' | 'malformedLines'> {
 	const lines = content.replaceAll('\r', '').split('\n');
@@ -60,10 +70,12 @@ export function parseDotEnv(content: string): Pick<DotEnvFile, 'vars' | 'malform
 		}
 
 		const name = trimSpaces(line.slice(0, equals)).replace(/^export[ \t]+/, '');
-		const raw = line.slice(equals + 1).replace(/^[ \t]+/, '');
+		const afterEquals = line.slice(equals + 1);
+		const raw = afterEquals.replace(/^[ \t]+/, '');
 		const quote = raw[0];
 
-		let value = trimSpaces(raw.split('#')[0]);
+		const comment = findInlineComment(afterEquals);
+		let value = trimSpaces(comment === -1 ? afterEquals : afterEquals.slice(0, comment));
 		if (QUOTES.includes(quote)) {
 			// A quoted value runs to the closing quote, also on a later line, and the rest of that line is ignored.
 			// Without a closing quote, the value is the rest of the line, quote included.
