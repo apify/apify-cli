@@ -108,10 +108,10 @@ describe('onUnknownOption', () => {
 	});
 
 	it.each([
-		{ word: '--name=MARK-value', option: '--name' },
-		{ word: '-MARK', option: '-M' },
-		{ word: FAKE_KEY_WITHOUT_EQUALS, option: FAKE_KEY_WITHOUT_EQUALS },
-	])('gets the option as the parser reports it, and the raw arguments: $option', async ({ word, option }) => {
+		{ label: 'a long option with a value', word: '--name=MARK-value', option: '--name' },
+		{ label: 'a group of short options', word: '-MARK', option: '-M' },
+		{ label: 'a multi-line option', word: FAKE_KEY_WITHOUT_EQUALS, option: FAKE_KEY_WITHOUT_EQUALS },
+	])('gets the option as the parser reports it, and the raw arguments: $label', async ({ word, option }) => {
 		await runApifyEntrypoint(['hooked', word]);
 
 		expect(hookCalls).toEqual([{ option, args: [word] }]);
