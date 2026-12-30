@@ -1,7 +1,9 @@
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import process from 'node:process';
 
 import { DOTENV_FILE_NAME } from '../consts.js';
+import { toPosixRelative } from '../find-actor-dirs.js';
 import { ensureGitignoreEntries, getGitignoreMatcher, isTrackedByGit } from '../utils.js';
 import { envFail } from './errors.js';
 
@@ -184,6 +186,7 @@ export function readDotEnv(actorDir: string): DotEnvFile {
 	return { path, exists: true, content, ...parseDotEnv(content) };
 }
 
+// A value with `#` is always quoted: other tools, such as Node.js, end an unquoted value at any `#`.
 const dotEnvValueCandidates = (value: string) => [
 	...(/^[^\s#'"`]*$/.test(value) ? [value] : []),
 	...(value.includes("'") ? [] : [`'${value}'`]),
@@ -222,7 +225,8 @@ const ASSIGNMENT = /^(\s*(?:export\s+)?)([^\s=#]+)\s*=/;
 
 /**
  * Sets `updates` in the content of a .env file. The last assignment of a key is replaced in place, and keys without one
- * are appended in the given order. Comments, blank lines, and the other lines stay as they are.
+ * are appended in the given order. Comment lines, blank lines, and the other lines stay as they are. A comment after a
+ * replaced value goes away with its line.
  */
 export function updateDotEnvContent(content: string, updates: Record<string, string>): string {
 	const eol = content.includes('\r\n') ? '\r\n' : '\n';
@@ -300,6 +304,13 @@ export function writeDotEnv(actorDir: string, content: string): void {
 	} catch (err) {
 		envFail(`Couldn't write ${path}: ${(err as Error).message}`);
 	}
+}
+
+/** The warning for a .env that Git tracks. Its command works from the current directory, also with --dir. */
+export function describeTrackedDotEnv(actorDir: string): string {
+	const path = toPosixRelative(process.cwd(), getDotEnvPath(actorDir));
+	const shown = /^[\w./-]+$/.test(path) ? path : `"${path}"`;
+	return `.env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git rm --cached ${shown}.`;
 }
 
 /**
