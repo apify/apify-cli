@@ -2,12 +2,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { parseArgs } from 'node:util';
 
 import { ApifyApiError } from 'apify-client';
 import stripAnsi from 'strip-ansi';
 
 import { EnvPushCommand } from '../../../../src/commands/env/push.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { registerCommandForHelpGeneration, renderHelpForCommand } from '../../../../src/lib/command-framework/help.js';
 import { describeWriteError } from '../../../../src/lib/env-vars/errors.js';
 import { actorJsonMtimeMs, HOUR_MS, pushWouldAskForForce } from '../../../__setup__/env-push-time.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
@@ -103,6 +105,15 @@ const expectNoValues = (instance: unknown) => {
 		expect(stderr()).not.toContain(value);
 		expect(JSON.stringify((instance as Record<string, unknown>).telemetryData)).not.toContain(value);
 	}
+};
+
+// Parses the arguments the way the entrypoint does, so a test covers how they reach the command.
+const runWithArguments = async (args: string[]) => {
+	const instance = new EnvPushCommand('apify', 'env push', 'env');
+	instance['skipTelemetry'] = true;
+	instance['skipNotices'] = true;
+
+	await instance['_run'](parseArgs({ ...instance['_buildParseArgsOption'](), args }));
 };
 
 // A real error of apify-client, not a look-alike: the command tells the errors apart by their class.
@@ -330,6 +341,41 @@ describe('apify env push', () => {
 			expectNoValues(instance);
 		},
 	);
+
+	const ARGUMENT_REFUSED =
+		'apify env push takes no arguments and uploads all of .env, so nothing was pushed. To pick another folder, pass --dir.';
+
+	it.each([
+		['a file name', ['.env.production']],
+		['a name', ['API_KEY']],
+		['several words', ['API_KEY', 'OTHER_WORD']],
+	])('refuses %s as an argument before any request, without printing it', async (_, words) => {
+		writeDotEnv(`API_KEY=${NEW_SECRET_VALUE}\n`);
+
+		await runWithArguments([...words, '--dir', actorDir, '--yes']);
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain(ARGUMENT_REFUSED);
+		for (const word of words) expect(`${stdout()}\n${stderr()}`).not.toContain(word);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
+	});
+
+	it('refuses an argument before it checks the flags and --yes', async () => {
+		terminal.isTTY = false;
+
+		await testRunCommand(EnvPushCommand, { args_extra: 'API_KEY', flags_dir: actorDir, flags_secret: false });
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain(ARGUMENT_REFUSED);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+	});
+
+	it('keeps the argument out of help', () => {
+		registerCommandForHelpGeneration('apify', EnvPushCommand);
+
+		expect(stripAnsi(renderHelpForCommand(EnvPushCommand))).not.toContain('extra');
+	});
 
 	it('pushes with --yes in CI without a terminal', async () => {
 		Object.assign(terminal, { isTTY: false, isCI: true });

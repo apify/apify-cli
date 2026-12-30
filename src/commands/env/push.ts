@@ -4,6 +4,7 @@ import chalk from 'chalk';
 import { isCI } from 'ci-info';
 
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
+import { Args } from '../../lib/command-framework/args.js';
 import { Flags, YesFlag } from '../../lib/command-framework/flags.js';
 import type { EnvPushAction, EnvPushStep } from '../../lib/env-vars/diff.js';
 import { compareEnvVars, envPushWrites, planEnvPush } from '../../lib/env-vars/diff.js';
@@ -89,6 +90,14 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 	static override interactiveNote =
 		'Shows the changes and asks before it makes them. Pass --yes to skip the prompt. Without a terminal, or in CI, --yes is required.';
 
+	static override args = {
+		// Catches arguments, so the command can refuse them.
+		extra: Args.string({
+			catchAll: true,
+			hidden: true,
+		}),
+	};
+
 	static override flags = {
 		...envTargetFlags,
 		prune: Flags.boolean({
@@ -109,6 +118,13 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 
 	async run() {
 		const { json, prune, secret, plain, yes } = this.flags;
+
+		// Never echoed: it can be a value.
+		if (this.args.extra !== undefined) {
+			envFail(
+				'apify env push takes no arguments and uploads all of .env, so nothing was pushed. To pick another folder, pass --dir.',
+			);
+		}
 
 		if (secret === false) {
 			envFail("apify env push doesn't take --no-secret. To create new env vars as plain text, pass --plain.");
