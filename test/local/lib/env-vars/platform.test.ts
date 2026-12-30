@@ -229,7 +229,7 @@ describe('env var validation', () => {
 	});
 
 	it.each([
-		['an empty value', '', 'The value of API_KEY is empty.'],
+		['an empty value', '', 'The value of API_KEY is empty, so nothing was set.'],
 		['a value longer than 50 000 characters', 's3cr3t-sentinel'.repeat(4000), 'longer than 50000 characters'],
 	])('rejects %s without printing it', (_, value, message) => {
 		expect(() => validateEnvVarValue('API_KEY', value)).toThrow(message);
