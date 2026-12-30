@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import process from 'node:process';
 
 import { EnvPullCommand } from '../../../../src/commands/env/pull.js';
@@ -220,16 +220,23 @@ describe('apify env pull', () => {
 		expect(stderr()).not.toContain('Added .env to .gitignore.');
 	});
 
-	it('warns when Git tracks .env', async () => {
+	it('warns when Git tracks .env, with a command that works from the current directory', async () => {
 		writeDotEnvFile('LOG_LEVEL=info\n');
 		execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'add', '.env'], {
 			cwd: actorDir,
 			stdio: 'ignore',
 		});
+		const cwd = vitest.spyOn(process, 'cwd').mockReturnValue(dirname(actorDir));
 
-		await testRunCommand(EnvPullCommand, { flags_dir: actorDir, flags_yes: true });
+		try {
+			await testRunCommand(EnvPullCommand, { flags_dir: actorDir, flags_yes: true });
+		} finally {
+			cwd.mockRestore();
+		}
 
-		expect(stderr()).toContain(".env is tracked by Git, so .gitignore doesn't keep it out of commits.");
+		expect(stderr()).toContain(
+			`.env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git -C ${basename(actorDir)} rm --cached .env.`,
+		);
 	});
 
 	it('fails without --yes when there is no terminal and leaves .env and .gitignore as they were', async () => {

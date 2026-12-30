@@ -186,7 +186,7 @@ export function readDotEnv(actorDir: string): DotEnvFile {
 	return { path, exists: true, content, ...parseDotEnv(content) };
 }
 
-// A value with `#` is always quoted: other tools, such as Node.js, end an unquoted value at any `#`.
+// A value with `#` is always quoted: some other tools, such as Node.js, end an unquoted value at any `#`.
 const dotEnvValueCandidates = (value: string) => [
 	...(/^[^\s#'"`]*$/.test(value) ? [value] : []),
 	...(value.includes("'") ? [] : [`'${value}'`]),
@@ -308,9 +308,9 @@ export function writeDotEnv(actorDir: string, content: string): void {
 
 /** The warning for a .env that Git tracks. Its command works from the current directory, also with --dir. */
 export function describeTrackedDotEnv(actorDir: string): string {
-	const path = toPosixRelative(process.cwd(), getDotEnvPath(actorDir));
-	const shown = /^[\w./-]+$/.test(path) ? path : `"${path}"`;
-	return `.env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git rm --cached ${shown}.`;
+	const dir = toPosixRelative(process.cwd(), actorDir);
+	const inDir = dir && (/^[\w./-]+$/.test(dir) ? ` -C ${dir}` : ` -C "${dir}"`);
+	return `.env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git${inDir} rm --cached .env.`;
 }
 
 /**
