@@ -2,16 +2,29 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { parseArgs } from 'node:util';
+
+import { ApifyApiError } from 'apify-client';
+import stripAnsi from 'strip-ansi';
 
 import { EnvPushCommand } from '../../../../src/commands/env/push.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { registerCommandForHelpGeneration, renderHelpForCommand } from '../../../../src/lib/command-framework/help.js';
+import { describeWriteError } from '../../../../src/lib/env-vars/errors.js';
 import { actorJsonMtimeMs, HOUR_MS, pushWouldAskForForce } from '../../../__setup__/env-push-time.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
 
+// A terminal outside CI unless a test says otherwise, so the tests don't depend on where the suite runs.
+const terminal = vitest.hoisted(() => ({ isTTY: true, isCI: false }));
+vitest.mock('../../../../src/lib/hooks/useStdin.js', () => ({
+	useStdin: async () => ({ isTTY: terminal.isTTY, hasData: !terminal.isTTY, waitDelay: 0, stream: process.stdin }),
+}));
 vitest.mock('ci-info', async (importOriginal) => ({
 	...(await importOriginal<typeof import('ci-info')>()),
-	isCI: true,
+	get isCI() {
+		return terminal.isCI;
+	},
 }));
 
 // Runs the real prompt wrapper by default; a test answers the prompt with `mockResolvedValueOnce`.
@@ -33,6 +46,7 @@ vitest.mock('../../../../src/lib/utils.js', async (importOriginal) => {
 });
 
 const { envPlatform } = await import('../../../__setup__/env-platform-mock.js');
+const { getLoggedClientOrThrow } = await import('../../../../src/lib/utils.js');
 
 const SECRET_VALUE = 's3cr3t-sentinel';
 const NEW_SECRET_VALUE = 'n3w-s3cr3t-sentinel';
@@ -53,7 +67,10 @@ beforeEach(() => {
 	originalExitCode = process.exitCode;
 	process.exitCode = undefined;
 	resetCwdCaches();
+	terminal.isTTY = true;
+	terminal.isCI = false;
 	yesNoConfirm.mockClear();
+	vitest.mocked(getLoggedClientOrThrow).mockClear();
 	envPlatform.reset();
 	envPlatform.state.actors.push({
 		id: 'actor-1',
@@ -89,6 +106,19 @@ const expectNoValues = (instance: unknown) => {
 		expect(JSON.stringify((instance as Record<string, unknown>).telemetryData)).not.toContain(value);
 	}
 };
+
+// Parses the arguments the way the entrypoint does, so a test covers how they reach the command.
+const runWithArguments = async (args: string[]) => {
+	const instance = new EnvPushCommand('apify', 'env push', 'env');
+	instance['skipTelemetry'] = true;
+	instance['skipNotices'] = true;
+
+	await instance['_run'](parseArgs({ ...instance['_buildParseArgsOption'](), args }));
+};
+
+// A real error of apify-client, not a look-alike: the command tells the errors apart by their class.
+const apiError = (status: number, data: unknown) =>
+	ApifyApiError.fromResponse({ status, data, config: {}, headers: {} } as never, 1);
 
 describe('apify env push', () => {
 	it('adds, updates, and replaces with --yes, and keeps variables only on the platform', async () => {
@@ -129,6 +159,46 @@ describe('apify env push', () => {
 		expect(envVarOnPlatform('NEW_VAR')).toMatchObject({ isSecret: false });
 		expect(envVarOnPlatform('API_KEY')).toMatchObject({ isSecret: true });
 		expect(envVarOnPlatform('CHANGED')).toMatchObject({ isSecret: false });
+	});
+
+	it('creates new variables as secrets with --secret and keeps the type of existing ones', async () => {
+		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\nAPI_KEY=${NEW_SECRET_VALUE}\nCHANGED=${PLAIN_VALUE}\n`);
+
+		const instance = await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true, flags_secret: true });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(envVarOnPlatform('NEW_VAR')).toEqual({ name: 'NEW_VAR', value: NEW_SECRET_VALUE, isSecret: true });
+		expect(envVarOnPlatform('API_KEY')).toEqual({ name: 'API_KEY', value: NEW_SECRET_VALUE, isSecret: true });
+		expect(envVarOnPlatform('CHANGED')).toEqual({ name: 'CHANGED', value: PLAIN_VALUE, isSecret: false });
+		expectNoValues(instance);
+	});
+
+	it.each([
+		[
+			'--no-secret',
+			{ flags_secret: false },
+			"apify env push doesn't take --no-secret. To create new env vars as plain text, pass --plain.",
+		],
+		[
+			'--no-plain',
+			{ flags_plain: false },
+			"apify env push doesn't take --no-plain. To create new env vars as secrets, pass --secret.",
+		],
+		[
+			'--secret together with --plain',
+			{ flags_secret: true, flags_plain: true },
+			'Pass either --secret or --plain, not both.',
+		],
+	])('refuses %s with exit code 5, before any request', async (_, flags, message) => {
+		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
+
+		await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true, ...flags });
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain(message);
+		expect(stdout()).toBe('');
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(envPlatform.writes).toEqual([]);
 	});
 
 	it('deletes variables that are not in .env with --prune, after the other writes', async () => {
@@ -240,15 +310,82 @@ describe('apify env push', () => {
 		expectNoValues(instance);
 	});
 
-	it('fails without --yes when there is no terminal, and writes nothing', async () => {
-		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
+	it.each(
+		[
+			{ where: 'when there is no terminal', state: { isTTY: false } },
+			{ where: 'in CI, also in a terminal', state: { isCI: true } },
+		].flatMap((environment) =>
+			[
+				{ what: 'something to push', dotEnv: `NEW_VAR=${NEW_SECRET_VALUE}\n` },
+				{ what: 'nothing to push', dotEnv: 'SAME=same-value\n' },
+			].flatMap((content) => [
+				{ ...environment, ...content, json: false },
+				{ ...environment, ...content, json: true },
+			]),
+		),
+	)(
+		'fails without --yes $where, with exit code 5 and before any request ($what, --json: $json)',
+		async ({ state, dotEnv, json }) => {
+			Object.assign(terminal, state);
+			writeDotEnv(dotEnv);
 
-		const instance = await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_prune: true });
+			const instance = await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_json: json });
 
-		expect(process.exitCode).toBe(1);
-		expect(stderr()).toContain('To push without a prompt, pass --yes.');
+			expect(process.exitCode).toBe(5);
+			expect(stderr()).toContain(
+				'apify env push asks before it changes anything. To push without a prompt, pass --yes.',
+			);
+			expect(stdout()).toBe('');
+			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+			expect(yesNoConfirm).not.toHaveBeenCalled();
+			expect(envPlatform.writes).toEqual([]);
+			expectNoValues(instance);
+		},
+	);
+
+	const ARGUMENT_REFUSED =
+		'apify env push takes no arguments and uploads all of .env, so nothing was pushed. To pick another folder, pass --dir.';
+
+	it.each([
+		['a file name', ['.env.production']],
+		['a name', ['API_KEY']],
+		['several words', ['API_KEY', 'OTHER_WORD']],
+	])('refuses %s as an argument before any request, without printing it', async (_, words) => {
+		writeDotEnv(`API_KEY=${NEW_SECRET_VALUE}\n`);
+
+		await runWithArguments([...words, '--dir', actorDir, '--yes']);
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain(ARGUMENT_REFUSED);
+		for (const word of words) expect(`${stdout()}\n${stderr()}`).not.toContain(word);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
 		expect(envPlatform.writes).toEqual([]);
-		expectNoValues(instance);
+	});
+
+	it('refuses an argument before it checks the flags and --yes', async () => {
+		terminal.isTTY = false;
+
+		await testRunCommand(EnvPushCommand, { args_extra: 'API_KEY', flags_dir: actorDir, flags_secret: false });
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain(ARGUMENT_REFUSED);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+	});
+
+	it('keeps the argument out of help', () => {
+		registerCommandForHelpGeneration('apify', EnvPushCommand);
+
+		expect(stripAnsi(renderHelpForCommand(EnvPushCommand))).not.toContain('extra');
+	});
+
+	it('pushes with --yes in CI without a terminal', async () => {
+		Object.assign(terminal, { isTTY: false, isCI: true });
+		writeDotEnv('NEW_VAR=x\n');
+
+		await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(envPlatform.writes.map(({ name }) => name)).toEqual(['NEW_VAR']);
 	});
 
 	it('asks before pushing and pushes nothing when declined', async () => {
@@ -287,14 +424,14 @@ describe('apify env push', () => {
 		expect(process.exitCode).toBe(1);
 		expect(envPlatform.writes.map(({ name }) => name)).toEqual(['NEW_VAR', 'CHANGED']);
 		expect(envVarOnPlatform('API_KEY')).toMatchObject({ value: SECRET_VALUE });
-		expect(stderr()).toContain("Couldn't replace API_KEY: Concurrent update");
+		expect(stderr()).toContain("Couldn't replace API_KEY: the request failed");
 		expect(stderr()).toContain('Pushed 2 of 3 changes.');
 		expect(stderr()).toContain('Rebuild the Actor before runs see the change');
 
 		const output = JSON.parse(stdout());
 		expect(output).toMatchObject({ ok: false, operation: 'env.push', prune: false, confirmed: true });
 		expect(output.changes).toEqual([
-			{ name: 'API_KEY', action: 'replace-secret', isSecret: true, result: 'failed', error: 'Concurrent update' },
+			{ name: 'API_KEY', action: 'replace-secret', isSecret: true, result: 'failed', error: 'the request failed' },
 			{ name: 'CHANGED', action: 'update', isSecret: false, result: 'done' },
 			{ name: 'NEW_VAR', action: 'add', isSecret: true, result: 'done' },
 			{ name: 'OLD_VAR', action: 'keep', isSecret: false },
@@ -303,30 +440,99 @@ describe('apify env push', () => {
 		expectNoValues(instance);
 	});
 
-	it('prints only the error message of a failed write, never the request body', async () => {
-		writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
-		const networkError = Object.assign(new Error('Network Error'), {
-			config: { data: JSON.stringify({ name: 'NEW_VAR', value: NEW_SECRET_VALUE, isSecret: true }) },
-		});
-		envPlatform.failNext('create', 'NEW_VAR', networkError);
+	describe.each([
+		['', false],
+		[' with --json', true],
+	])('when a write fails%s', (_, json) => {
+		const WRITES = [
+			{ method: 'create', name: 'NEW_VAR', verb: 'add', change: { action: 'add', isSecret: true } },
+			{ method: 'update', name: 'CHANGED', verb: 'update', change: { action: 'update', isSecret: false } },
+			{ method: 'update', name: 'API_KEY', verb: 'replace', change: { action: 'replace-secret', isSecret: true } },
+		] as const;
 
-		const instance = await testRunCommand(EnvPushCommand, {
-			flags_dir: actorDir,
-			flags_yes: true,
-			flags_json: true,
+		const ERRORS = [
+			{
+				kind: 'a 400 that repeats the value',
+				makeError: () =>
+					apiError(400, {
+						error: { type: 'invalid-value', message: `Invalid value provided. Received "${NEW_SECRET_VALUE}"` },
+					}),
+				reason: 'the API answered with status 400 (invalid-value)',
+			},
+			{
+				kind: 'a 422 that repeats the request',
+				makeError: () => apiError(422, { request: { value: NEW_SECRET_VALUE } }),
+				reason: 'the API answered with status 422',
+			},
+			{
+				kind: 'a 502 that is not JSON',
+				makeError: () => apiError(502, `<html>${NEW_SECRET_VALUE}</html>`),
+				reason: 'the API answered with status 502',
+			},
+			{
+				kind: 'a network error with a code',
+				makeError: () =>
+					Object.assign(new Error(`connect ECONNREFUSED after ${NEW_SECRET_VALUE} was sent`), { code: 'ECONNREFUSED' }),
+				reason: 'the request failed (ECONNREFUSED)',
+			},
+		];
+
+		const expectFailedWrite = (name: string, verb: string, change: object, reason: string) => {
+			expect(process.exitCode).toBe(1);
+			expect(envPlatform.writes).toEqual([]);
+			const printed = stripAnsi(json ? stderr() : stdout());
+			expect(printed.split('\n')).toContain(`✘ Couldn't ${verb} ${name}: ${reason}`);
+			expect(printed).toContain('Pushed 0 of 1 changes.');
+			expect(stderr()).not.toContain('Rebuild the Actor');
+			if (json) {
+				expect(JSON.parse(stdout()).changes).toContainEqual({ name, ...change, result: 'failed', error: reason });
+			}
+		};
+
+		it.each(WRITES.flatMap((write) => ERRORS.map((error) => ({ ...write, ...error }))))(
+			'keeps the value out of everything it prints for $change.action and $kind',
+			async ({ method, name, verb, change, makeError, reason }) => {
+				const error = makeError();
+				expect(error.message).toContain(NEW_SECRET_VALUE);
+				expect(describeWriteError(error)).toBe(reason);
+				writeDotEnv(`${name}=${NEW_SECRET_VALUE}\n`);
+				envPlatform.failNext(method, name, error);
+
+				const instance = await testRunCommand(EnvPushCommand, {
+					flags_dir: actorDir,
+					flags_yes: true,
+					flags_json: json,
+				});
+
+				expectFailedWrite(name, verb, change, reason);
+				expectNoValues(instance);
+			},
+		);
+
+		it('still prints the message of an API error that has a type and a status other than 400', async () => {
+			const message = 'Environment variable with this name already exists';
+			writeDotEnv(`NEW_VAR=${NEW_SECRET_VALUE}\n`);
+			envPlatform.failNext('create', 'NEW_VAR', apiError(403, { error: { type: 'env-var-already-exists', message } }));
+
+			await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true, flags_json: json });
+
+			expectFailedWrite('NEW_VAR', 'add', { action: 'add', isSecret: true }, message);
 		});
 
-		expect(process.exitCode).toBe(1);
-		expect(stderr()).toContain("Couldn't add NEW_VAR: Network Error");
-		expect(JSON.parse(stdout()).changes).toContainEqual({
-			name: 'NEW_VAR',
-			action: 'add',
-			isSecret: true,
-			result: 'failed',
-			error: 'Network Error',
+		it('still prints the message of a failed delete, which sends no value', async () => {
+			envPlatform.state.actors[0].versions[0].envVars = [{ name: 'OLD_VAR', value: 'old', isSecret: false }];
+			writeDotEnv('EMPTY=\n');
+			envPlatform.failNext('delete', 'OLD_VAR', new Error('Request failed'));
+
+			await testRunCommand(EnvPushCommand, {
+				flags_dir: actorDir,
+				flags_yes: true,
+				flags_prune: true,
+				flags_json: json,
+			});
+
+			expectFailedWrite('OLD_VAR', 'delete', { action: 'remove', isSecret: false }, 'Request failed');
 		});
-		expect(stderr()).not.toContain('Rebuild the Actor');
-		expectNoValues(instance);
 	});
 
 	it('prints the plan to stderr and only JSON on stdout with --json and a prompt', async () => {
