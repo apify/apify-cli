@@ -202,7 +202,7 @@ describe('apify env set', () => {
 		expect(argumentsSection).toContain('name');
 		expect(argumentsSection).not.toMatch(/^\s+value\b/m);
 		expect(help).toContain('apify env set PRIVATE_KEY < key.pem');
-		expect(help.replace(/\s+/g, ' ')).toContain('refuses a pasted multi-line value');
+		expect(help.replace(/\s+/g, ' ')).toContain('cuts a pasted multi-line value at the first line');
 	});
 
 	it('keeps a plain value out of --json', async () => {
@@ -631,7 +631,7 @@ describe('apify env set', () => {
 
 		const instance = await testRunCommand(EnvSetCommand, { args_name: 'API_KEY', flags_dir: actorDir });
 
-		expect(maskedInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of API_KEY (one line):' }));
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of API_KEY (one line):' });
 		expect(userInput).not.toHaveBeenCalled();
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'API_KEY', value: SECRET_VALUE, isSecret: true });
 		expectNoValue(instance);
@@ -642,7 +642,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
 
-		expect(maskedInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of NEW_VAR (one line):' }));
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR (one line):' });
 		expect(userInput).not.toHaveBeenCalled();
 		expect(envVarsOnPlatform()).toContainEqual({ name: 'NEW_VAR', value: SECRET_VALUE, isSecret: true });
 	});
@@ -652,7 +652,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir, flags_secret: true });
 
-		expect(maskedInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of LOG_LEVEL (one line):' }));
+		expect(maskedInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL (one line):' });
 		expect(userInput).not.toHaveBeenCalled();
 	});
 
@@ -661,7 +661,7 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir, flags_plain: true });
 
-		expect(userInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of NEW_VAR (one line):' }));
+		expect(userInput).toHaveBeenCalledWith({ message: 'Value of NEW_VAR (one line):' });
 		expect(maskedInput).not.toHaveBeenCalled();
 	});
 
@@ -670,29 +670,8 @@ describe('apify env set', () => {
 
 		await testRunCommand(EnvSetCommand, { args_name: 'LOG_LEVEL', flags_dir: actorDir });
 
-		expect(userInput).toHaveBeenCalledWith(expect.objectContaining({ message: 'Value of LOG_LEVEL (one line):' }));
+		expect(userInput).toHaveBeenCalledWith({ message: 'Value of LOG_LEVEL (one line):' });
 		expect(maskedInput).not.toHaveBeenCalled();
-	});
-
-	it('stops with exit code 5 when more text follows the first line at the prompt, and writes nothing', async () => {
-		stdin.isTTY = true;
-		// The prompt calls `validate` at the first Enter. The next line of the paste arrives meanwhile.
-		maskedInput.mockImplementation(async ({ validate }) => {
-			const valid = validate(SECRET_VALUE);
-			process.stdin.emit('keypress', 'x', { sequence: 'x' });
-			await valid;
-			return SECRET_VALUE;
-		});
-
-		const instance = await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
-
-		expect(process.exitCode).toBe(5);
-		expect(logMessages.log).toEqual([]);
-		expect(logMessages.error.map((line) => stripAnsi(line))).toEqual([
-			`Error: More text followed the first line, so this looks like a pasted multi-line value. The prompt takes one line, so nothing was set. Read the value from a file: apify env set NEW_VAR --dir ${shellQuoted(actorDir)} < value.txt`,
-		]);
-		expect(envPlatform.writes).toEqual([]);
-		expectNoValue(instance);
 	});
 
 	it('sets a variable through stdin, lists it with env ls, and removes it with env rm', async () => {
