@@ -7,6 +7,7 @@ import process from 'node:process';
 import {
 	describeMalformedLines,
 	describeShellOverrides,
+	describeTrackedDotEnv,
 	describeUnwritableDotEnvValue,
 	ensureDotEnvGitignored,
 	getDotEnvPath,
@@ -277,6 +278,8 @@ describe('serializeDotEnvValue', () => {
 		['empty', '', ''],
 		['spaces', ' a b ', "' a b '"],
 		['#', 'a#b', "'a#b'"],
+		['# at the start', '#ff0000', "'#ff0000'"],
+		['# after a space', 'abc #123', "'abc #123'"],
 		['double quotes', 'say "hi"', `'say "hi"'`],
 		['backticks', 'a`b', "'a`b'"],
 		['single quotes', "it's", "`it's`"],
@@ -336,10 +339,14 @@ describe('updateDotEnvContent', () => {
 		expect(updateDotEnvContent('', { B: '2', A: 'a b' })).toBe("B=2\nA='a b'\n");
 	});
 
-	it('replaces a value in place and keeps comments, blank lines, and other keys', () => {
+	it('replaces a value in place with the comment after it, and keeps comment lines, blank lines, and other keys', () => {
 		const content = '# comment\nA=1\n\nexport B=old # note\nC=3\n';
 
 		expect(updateDotEnvContent(content, { B: 'new' })).toBe('# comment\nA=1\n\nexport B=new\nC=3\n');
+	});
+
+	it('replaces an unquoted value that contains "#" whole', () => {
+		expect(updateDotEnvContent('A=abc#123\nB=#old\nC=3\n', { A: 'x', B: 'y' })).toBe('A=x\nB=y\nC=3\n');
 	});
 
 	it('replaces the last assignment of a duplicate key only', () => {
@@ -477,6 +484,26 @@ describe('ensureDotEnvGitignored', () => {
 		git('commit', '--quiet', '-m', 'init');
 
 		expect(await ensureDotEnvGitignored(actorDir)).toEqual({ added: true, tracked: true });
+	});
+});
+
+describe('describeTrackedDotEnv', () => {
+	const root = join(tmpdir(), 'dotenv-tracked-test');
+
+	afterEach(() => {
+		vitest.restoreAllMocks();
+	});
+
+	it.each([
+		['in the Actor directory', [], '.env'],
+		['above it, as with --dir', ['actors', 'scraper'], 'actors/scraper/.env'],
+		['above a path with a space', ['my actors', 'scraper'], '"my actors/scraper/.env"'],
+	])('gives a git command that works %s', (_, dirs, shown) => {
+		vitest.spyOn(process, 'cwd').mockReturnValue(root);
+
+		expect(describeTrackedDotEnv(join(root, ...dirs))).toBe(
+			`.env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git rm --cached ${shown}.`,
+		);
 	});
 });
 

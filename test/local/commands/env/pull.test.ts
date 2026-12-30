@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import process from 'node:process';
 
 import { EnvPullCommand } from '../../../../src/commands/env/pull.js';
+import { EnvPushCommand } from '../../../../src/commands/env/push.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
+import { getLoggedClientOrThrow } from '../../../../src/lib/utils.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { useIsolatedGit } from '../../../__setup__/hooks/useIsolatedGit.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
@@ -257,6 +259,82 @@ describe('apify env pull', () => {
 		expect(process.exitCode).toBeUndefined();
 	});
 
+	it('shows the changes, asks, and writes .env after a yes', async () => {
+		writeDotEnvFile('LOG_LEVEL=info\n');
+		let whenAsked = {};
+		yesNoConfirm.mockImplementationOnce(async () => {
+			whenAsked = { dotEnv: readDotEnvFile(), stdout: stdout() };
+			return true;
+		});
+
+		await testRunCommand(EnvPullCommand, { flags_dir: actorDir });
+
+		expect(whenAsked).toEqual({
+			dotEnv: 'LOG_LEVEL=info\n',
+			stdout: `Changes to ${dotEnvPath()}:\n  + API_KEY (secret, empty)\n  ~ LOG_LEVEL (local value replaced)\n  + PLAIN`,
+		});
+		expect(process.exitCode).toBeUndefined();
+		expect(readDotEnvFile()).toBe(`LOG_LEVEL=debug\nPLAIN='${PLAIN_VALUE}'\nAPI_KEY=\n`);
+	});
+
+	it('refuses an argument before any request', async () => {
+		vitest.mocked(getLoggedClientOrThrow).mockClear();
+
+		await testRunCommand(EnvPullCommand, { args_extra: '.env.local', flags_dir: actorDir, flags_yes: true });
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain(
+			'apify env pull takes no arguments and writes all env vars to .env, so nothing was pulled. To pick the Actor, the version, or the folder, pass --actor, --version, or --dir.',
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(existsSync(dotEnvPath())).toBe(false);
+	});
+
+	it('writes a secret empty and never shows it, even when the API returns its value', async () => {
+		envPlatform.state.leakSecretValues = true;
+
+		const instance = await testRunCommand(EnvPullCommand, { flags_dir: actorDir });
+
+		expect(readDotEnvFile()).toBe(`PLAIN='${PLAIN_VALUE}'\nAPI_KEY=\nLOG_LEVEL=debug\n`);
+		expectNoSecretValues(instance);
+	});
+
+	it('counts an unquoted local value with "#" as equal to the same platform value', async () => {
+		envPlatform.state.actors[0].versions[0].envVars = [
+			{ name: 'PASSWORD', value: 'abc#123', isSecret: false },
+			{ name: 'COLOR', value: '#ff0000', isSecret: false },
+			{ name: 'PORT', value: '3000', isSecret: false },
+		];
+		const content = 'PASSWORD=abc#123\nCOLOR=#ff0000\nPORT=3000 # dev\n';
+		writeDotEnvFile(content);
+
+		await testRunCommand(EnvPullCommand, { flags_dir: actorDir, flags_json: true });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(yesNoConfirm).not.toHaveBeenCalled();
+		expect(readDotEnvFile()).toBe(content);
+		expect(JSON.parse(stdout())).toMatchObject({ updated: [], unchanged: ['COLOR', 'PASSWORD', 'PORT'] });
+	});
+
+	it('leaves apify env push nothing to push right after, also for values with "#", quotes, and new lines', async () => {
+		envPlatform.state.actors[0].versions[0].envVars.push(
+			{ name: 'PASSWORD', value: 'abc#123', isSecret: false },
+			{ name: 'COLOR', value: '#ff0000', isSecret: false },
+			{ name: 'NOTE', value: 'abc #123', isSecret: false },
+			{ name: 'JSON', value: '{"a": "it\'s"}', isSecret: false },
+			{ name: 'CERT', value: '-----BEGIN-----\nabc=\n-----END-----\n', isSecret: false },
+			{ name: 'EMPTY', value: '', isSecret: false },
+		);
+
+		await testRunCommand(EnvPullCommand, { flags_dir: actorDir });
+		resetCwdCaches();
+		await testRunCommand(EnvPushCommand, { flags_dir: actorDir, flags_yes: true });
+
+		expect(process.exitCode).toBeUndefined();
+		expect(stderr()).toContain('Nothing to push.');
+		expect(envPlatform.writes).toEqual([]);
+	});
+
 	it('prints only JSON on stdout with --json, listing names and never values', async () => {
 		const instance = await testRunCommand(EnvPullCommand, { flags_dir: actorDir, flags_json: true });
 
@@ -275,6 +353,14 @@ describe('apify env pull', () => {
 			gitignoreUpdated: true,
 		});
 		expectNoSecretValues(instance);
+	});
+
+	it('names a single malformed line in the singular', async () => {
+		writeDotEnvFile('NO_EQUALS_SIGN\n');
+
+		await testRunCommand(EnvPullCommand, { flags_dir: actorDir, flags_yes: true });
+
+		expect(stderr()).toContain(`Skipped 1 malformed line in ${dotEnvPath()} (line 1). It stays in .env unchanged.`);
 	});
 
 	it('keeps malformed .env lines and names them only by number', async () => {

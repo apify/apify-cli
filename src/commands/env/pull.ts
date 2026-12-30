@@ -1,16 +1,19 @@
 import chalk from 'chalk';
 
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
+import { Args } from '../../lib/command-framework/args.js';
 import { YesFlag } from '../../lib/command-framework/flags.js';
 import {
 	checkDotEnvWritable,
 	describeMalformedLines,
+	describeTrackedDotEnv,
 	describeUnwritableDotEnvValue,
 	ensureDotEnvGitignored,
 	readDotEnv,
 	updateDotEnvContent,
 	writeDotEnv,
 } from '../../lib/env-vars/dotenv.js';
+import { envFail } from '../../lib/env-vars/errors.js';
 import { envTargetFlags } from '../../lib/env-vars/flags.js';
 import { describeTarget, skipInvalidDotEnvNames, targetJson } from '../../lib/env-vars/output.js';
 import { listPlatformEnvVars } from '../../lib/env-vars/platform.js';
@@ -46,7 +49,16 @@ export class EnvPullCommand extends ApifyCommand<typeof EnvPullCommand> {
 
 	static override interactive = true;
 
-	static override interactiveNote = 'Asks before it changes an existing .env file. Pass --yes to skip the prompt.';
+	static override interactiveNote =
+		'Asks before it changes an existing .env file. Pass --yes to skip the prompt. Without a terminal, or in CI, such a change needs --yes.';
+
+	static override args = {
+		// Catches arguments, so the command can refuse them.
+		extra: Args.string({
+			catchAll: true,
+			hidden: true,
+		}),
+	};
 
 	static override flags = {
 		...envTargetFlags,
@@ -56,13 +68,22 @@ export class EnvPullCommand extends ApifyCommand<typeof EnvPullCommand> {
 	async run() {
 		const { json, yes } = this.flags;
 
+		if (this.args.extra !== undefined) {
+			envFail(
+				'apify env pull takes no arguments and writes all env vars to .env, so nothing was pulled. To pick the Actor, the version, or the folder, pass --actor, --version, or --dir.',
+			);
+		}
+
 		const target = await resolveEnvTarget(this.flags);
 		const platform = await listPlatformEnvVars(target);
 		const dotEnv = readDotEnv(target.actorDir);
 		if (!dotEnv.exists) checkDotEnvWritable(target.actorDir);
 
 		const malformedLinesWarning = describeMalformedLines(dotEnv);
-		if (malformedLinesWarning) warning({ message: `${malformedLinesWarning} They stay in .env unchanged.` });
+		if (malformedLinesWarning) {
+			const stay = dotEnv.malformedLines.length === 1 ? 'It stays' : 'They stay';
+			warning({ message: `${malformedLinesWarning} ${stay} in .env unchanged.` });
+		}
 
 		// Platform order, so a new .env lists the variables as the platform does.
 		const updates: Record<string, string> = {};
@@ -140,11 +161,7 @@ export class EnvPullCommand extends ApifyCommand<typeof EnvPullCommand> {
 
 		const { added: gitignoreUpdated, tracked } = await ensureDotEnvGitignored(target.actorDir);
 		if (gitignoreUpdated) info({ message: 'Added .env to .gitignore.' });
-		if (tracked) {
-			warning({
-				message: ".env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git rm --cached .env.",
-			});
-		}
+		if (tracked) warning({ message: describeTrackedDotEnv(target.actorDir) });
 
 		if (content !== undefined) {
 			writeDotEnv(target.actorDir, content);
