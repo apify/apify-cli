@@ -1307,10 +1307,7 @@ SUBCOMMANDS
             platform. Secret values stay hidden.
   env set   Creates or updates an env var on an Actor version.
   env rm    Deletes an env var from an Actor version.
-  env push  Uploads .env to an Actor version. Shows the changes and asks
-            before it makes them. Adds and updates variables; --prune also deletes
-            the ones that aren't in .env. New variables are secrets unless --plain
-            is passed. Keys with an empty value are skipped.
+  env push  Uploads .env to an Actor version.
 ```
 
 ##### `apify env ls`
@@ -1414,9 +1411,9 @@ FLAGS
 ```sh
 DESCRIPTION
   Uploads .env to an Actor version. Shows the changes and asks before it makes 
-  them. Adds and updates variables; --prune also deletes the ones that aren't in
-   .env. New variables are secrets unless --plain is passed. Keys with an empty 
-  value are skipped.
+  them. Adds and updates env vars; --prune also deletes the ones that aren't in 
+  .env. New env vars are secrets unless --plain is passed. Keys with an empty 
+  value are skipped. Rebuild the Actor before runs see the change.
 
 USAGE
   $ apify env push [--actor <value>] [--dir <value>] [--json]
@@ -1430,11 +1427,11 @@ FLAGS
                          an Actor folder in a monorepo. Defaults to the current
                          directory.
       --json             Format the command output as JSON.
-      --plain            Create new variables as plain text
-                         instead of secrets. Existing variables keep their type.
+      --plain            Create new env vars as plain text
+                         instead of secrets. Existing env vars keep their type.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
-      --prune            Also delete variables on the platform
+      --prune            Also delete env vars on the platform
                          that aren't in .env.
       --secret           Create new env vars as secrets. This is
                          the default, so the flag only says it out loud. Existing

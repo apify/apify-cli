@@ -58,8 +58,10 @@ async function applyStep(target: EnvTarget, step: EnvPushStep, vars: Record<stri
 export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 	static override name = 'push' as const;
 
+	static override shortDescription = 'Uploads .env to an Actor version.';
+
 	static override description =
-		"Uploads .env to an Actor version. Shows the changes and asks before it makes them. Adds and updates variables; --prune also deletes the ones that aren't in .env. New variables are secrets unless --plain is passed. Keys with an empty value are skipped.";
+		"Uploads .env to an Actor version. Shows the changes and asks before it makes them. Adds and updates env vars; --prune also deletes the ones that aren't in .env. New env vars are secrets unless --plain is passed. Keys with an empty value are skipped. Rebuild the Actor before runs see the change.";
 
 	static override examples = [
 		{
@@ -67,11 +69,11 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 			command: 'apify env push',
 		},
 		{
-			description: "Make the version match .env without a prompt, deleting the variables that aren't in .env.",
+			description: "Upload .env without a prompt, and delete the env vars that aren't in .env.",
 			command: 'apify env push --prune --yes',
 		},
 		{
-			description: 'Upload the .env of one Actor in a monorepo, creating new variables as plain text.',
+			description: 'Upload the .env of one Actor in a monorepo, creating new env vars as plain text.',
 			command: 'apify env push --dir actors/scraper --plain',
 		},
 	];
@@ -90,7 +92,7 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 	static override flags = {
 		...envTargetFlags,
 		prune: Flags.boolean({
-			description: "Also delete variables on the platform that aren't in .env.",
+			description: "Also delete env vars on the platform that aren't in .env.",
 			default: false,
 		}),
 		secret: Flags.boolean({
@@ -99,7 +101,7 @@ export class EnvPushCommand extends ApifyCommand<typeof EnvPushCommand> {
 			required: false,
 		}),
 		plain: Flags.boolean({
-			description: 'Create new variables as plain text instead of secrets. Existing variables keep their type.',
+			description: 'Create new env vars as plain text instead of secrets. Existing env vars keep their type.',
 			required: false,
 		}),
 		...YesFlag(),
