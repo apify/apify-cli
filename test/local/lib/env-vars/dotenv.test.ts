@@ -184,7 +184,6 @@ describe('readDotEnv', () => {
 		const dotEnv = read(
 			[
 				'INLINE=3000 # dev',
-				'HASH=abc#def',
 				'TRAILING="x" trailing',
 				"SINGLE='a\\nb'",
 				'BACKTICK=`a\\nb`',
@@ -196,12 +195,42 @@ describe('readDotEnv', () => {
 
 		expect(dotEnv.vars).toEqual({
 			INLINE: '3000',
-			HASH: 'abc',
 			TRAILING: 'x',
 			SINGLE: 'a\\nb',
 			BACKTICK: 'a\\nb',
 			OPEN: '"abc',
 			AFTER: '1',
+		});
+		expect(dotEnv.malformedLines).toEqual([]);
+	});
+
+	it('starts a comment in an unquoted value only at a "#" right after a space or a tab', () => {
+		// Node.js util.parseEnv ends the value at any "#": it gives PASSWORD "abc", COLOR "", and URL without "#install".
+		const dotEnv = read(
+			[
+				'PASSWORD=abc#123',
+				'COLOR=#ff0000',
+				'URL=https://example.com/docs#install',
+				'ENDS_WITH_HASH=abc#',
+				'AFTER_SPACE=abc #123',
+				'AFTER_TAB=abc\t#123',
+				'SECOND_HASH=abc#1 #2',
+				'ONLY_COMMENT= # fill in later',
+				'QUOTED="abc #123"',
+				'',
+			].join('\n'),
+		);
+
+		expect(dotEnv.vars).toEqual({
+			PASSWORD: 'abc#123',
+			COLOR: '#ff0000',
+			URL: 'https://example.com/docs#install',
+			ENDS_WITH_HASH: 'abc#',
+			AFTER_SPACE: 'abc',
+			AFTER_TAB: 'abc',
+			SECOND_HASH: 'abc#1',
+			ONLY_COMMENT: '',
+			QUOTED: 'abc #123',
 		});
 		expect(dotEnv.malformedLines).toEqual([]);
 	});
