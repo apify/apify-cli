@@ -1,9 +1,9 @@
 import { execSync } from 'node:child_process';
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 
-import { findActorDirs, toPosixRelative } from '../../../src/lib/find-actor-dirs.js';
+import { findActorDirs, findNearbyActorDirs, toPosixRelative } from '../../../src/lib/find-actor-dirs.js';
 import { getActorLocalFilePaths, getGitignoreMatcher } from '../../../src/lib/utils.js';
 import { useIsolatedGit } from '../../__setup__/hooks/useIsolatedGit.js';
 import { useTempPath } from '../../__setup__/hooks/useTempPath.js';
@@ -29,6 +29,12 @@ vi.mock('node:child_process', async (importOriginal) => {
 			return original.execSync(...args);
 		}) as typeof original.execSync,
 	};
+});
+
+// Wraps the real readdir, so a test can count the directories a search reads.
+vi.mock('node:fs/promises', async (importOriginal) => {
+	const original = await importOriginal<typeof import('node:fs/promises')>();
+	return { ...original, readdir: vi.fn(original.readdir) };
 });
 
 useIsolatedGit('find-actor-dirs-git-home');
@@ -137,6 +143,25 @@ describe('findActorDirs', () => {
 		await expect(findActorDirs(join(tmpPath, 'missing'))).resolves.toEqual([]);
 	});
 
+	it('finds Actors at any depth and in any number, as apify push needs', async () => {
+		await writeActor('a/b/c/d/e/deep');
+		for (const name of ['one', 'two', 'three', 'four', 'five', 'six']) {
+			await writeActor(`actors/${name}`);
+		}
+
+		const dirs = (await findActorDirs(tmpPath)).map((actor) => actor.dir);
+
+		expect(dirs).toEqual([
+			'a/b/c/d/e/deep',
+			'actors/five',
+			'actors/four',
+			'actors/one',
+			'actors/six',
+			'actors/three',
+			'actors/two',
+		]);
+	});
+
 	it('uses / as the separator, also on Windows', async () => {
 		await writeActor('group/sub/actor');
 
@@ -239,6 +264,68 @@ describe('findActorDirs', () => {
 				{ dir: 'old/beta', name: 'beta', ignored: true },
 			]);
 		});
+	});
+});
+
+describe('findNearbyActorDirs', () => {
+	it('looks only maxDepth levels below the root', async () => {
+		await writeActor('one');
+		await writeActor('a/b/three');
+		await writeActor('a/b/c/four');
+
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual({
+			actorDirs: [
+				{ dir: 'a/b/three', name: 'three' },
+				{ dir: 'one', name: 'one' },
+			],
+			more: false,
+		});
+	});
+
+	it('finds the nearest Actors first', async () => {
+		await writeActor('a/b/c');
+		await writeActor('z');
+
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 1 })).resolves.toEqual({
+			actorDirs: [{ dir: 'z', name: 'z' }],
+			more: true,
+		});
+	});
+
+	it('returns limit Actors and says when there are more', async () => {
+		for (const name of ['a', 'b', 'c', 'd']) {
+			await writeActor(`actors/${name}`);
+		}
+
+		const { actorDirs, more } = await findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 2 });
+
+		expect(actorDirs).toHaveLength(2);
+		expect(more).toBe(true);
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 4 })).resolves.toMatchObject({ more: false });
+	});
+
+	it('stops reading directories once it has found more than limit Actors', async () => {
+		await writeActor('a/one');
+		await writeActor('b/two');
+		await writeActor('c/three');
+		vi.mocked(readdir).mockClear();
+
+		await findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 1 });
+
+		// The root and two of a, b, and c: two Actors are enough to know there are more than one.
+		expect(readdir).toHaveBeenCalledTimes(3);
+	});
+
+	it('skips the same directories as findActorDirs and does not ask git', async () => {
+		await writeActor('actors/alpha');
+		await writeActor('node_modules/dep');
+		await write('.gitignore', 'actors/\n');
+
+		await expect(findNearbyActorDirs(tmpPath, { maxDepth: 3, limit: 5 })).resolves.toEqual({
+			actorDirs: [{ dir: 'actors/alpha', name: 'alpha' }],
+			more: false,
+		});
+		expect(gitState.commands).toEqual([]);
 	});
 });
 

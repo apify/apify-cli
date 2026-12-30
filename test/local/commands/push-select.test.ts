@@ -241,6 +241,21 @@ describe('apify push in a repository with several Actors', () => {
 			expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
 		});
 
+		it('lists Actors at any depth and more than five of them', async () => {
+			await writeActor('deep/a/b/c/actor', ACTOR_A.name);
+			for (const dir of ['actors/d', 'actors/e', 'actors/f']) {
+				await writeActor(dir, ACTOR_B.name);
+			}
+
+			await run();
+
+			expect(commandProcess.exitCode).toBe(CommandExitCodes.NoFilesToPush);
+			const output = stderr();
+			for (const dir of ['actors/a', 'actors/b', 'actors/d', 'actors/e', 'actors/f', 'deep/a/b/c/actor', 'tools/c']) {
+				expect(output).toContain(`${dir} (`);
+			}
+		});
+
 		it('exits 4 with a single Actor below too, instead of guessing', async () => {
 			await writeActor('single/one', ACTOR_A.name);
 			forceNewCwd('single');
