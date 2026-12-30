@@ -89,7 +89,7 @@ describe('[api] apify env push', () => {
 
 			await push({ flags_prune: true });
 
-			expect(process.exitCode).toBe(1);
+			expect(process.exitCode).toBe(5);
 			expect(logMessages.error.join('\n')).toContain('To push without a prompt, pass --yes.');
 			expect(await platformEnvVars()).toEqual(before);
 		},
