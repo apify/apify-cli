@@ -123,12 +123,12 @@ describe('apify env', () => {
 		expect(EnvIndexCommand.subcommands).toEqual(expect.arrayContaining([EnvSetCommand, EnvRmCommand]));
 	});
 
-	it('lists set and rm with one short line each in its help', () => {
+	it('lists set, rm, and push with one short line each in its help', () => {
 		registerCommandForHelpGeneration('apify', EnvIndexCommand);
 		const help = stripAnsi(renderHelpForCommand(EnvIndexCommand));
 
 		expect(help.replace(/\s+/g, ' ')).toContain(
-			'env set Creates or updates an env var on an Actor version. env rm Deletes an env var from an Actor version. EXAMPLES',
+			'env set Creates or updates an env var on an Actor version. env rm Deletes an env var from an Actor version. env push Uploads .env to an Actor version.',
 		);
 	});
 });
