@@ -495,14 +495,14 @@ describe('describeTrackedDotEnv', () => {
 	});
 
 	it.each([
-		['in the Actor directory', [], '.env'],
-		['above it, as with --dir', ['actors', 'scraper'], 'actors/scraper/.env'],
-		['above a path with a space', ['my actors', 'scraper'], '"my actors/scraper/.env"'],
-	])('gives a git command that works %s', (_, dirs, shown) => {
+		['in the Actor directory', [], 'git rm --cached .env'],
+		['above it, as with --dir', ['actors', 'scraper'], 'git -C actors/scraper rm --cached .env'],
+		['above a path with a space', ['my actors', 'scraper'], 'git -C "my actors/scraper" rm --cached .env'],
+	])('gives a git command that works %s', (_, dirs, command) => {
 		vitest.spyOn(process, 'cwd').mockReturnValue(root);
 
 		expect(describeTrackedDotEnv(join(root, ...dirs))).toBe(
-			`.env is tracked by Git, so .gitignore doesn't keep it out of commits. Run git rm --cached ${shown}.`,
+			`.env is tracked by Git, so .gitignore doesn't keep it out of commits. Run ${command}.`,
 		);
 	});
 });
