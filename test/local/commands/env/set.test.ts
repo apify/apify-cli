@@ -461,7 +461,7 @@ describe('apify env set', () => {
 		await testRunCommand(EnvSetCommand, { args_name: 'NEW_VAR', flags_dir: actorDir });
 
 		expect(process.exitCode).toBe(5);
-		expect(logMessages.error.join('\n')).toContain('The value of NEW_VAR is empty.');
+		expect(logMessages.error.join('\n')).toContain('The value of NEW_VAR is empty, so nothing was set.');
 		expect(envPlatform.writes).toEqual([]);
 	});
 
