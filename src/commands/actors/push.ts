@@ -34,7 +34,7 @@ import {
 	toPosix,
 } from '../../lib/docker-context.js';
 import { countLegacyEnvVars } from '../../lib/env-vars/legacy.js';
-import { sumFilesSizeInBytes } from '../../lib/files.js';
+import { isLocalCopyOlder, sumFilesSizeInBytes } from '../../lib/files.js';
 import { findActorDirs, type FoundActorDir, toPosixRelative } from '../../lib/find-actor-dirs.js';
 import { isAbortingJobOnSignal, useAbortJobOnSignal } from '../../lib/hooks/useAbortJobOnSignal.js';
 import { useActorConfig } from '../../lib/hooks/useActorConfig.js';
@@ -900,21 +900,9 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 		if ((filesSize < MAX_MULTIFILE_BYTES || actorPath) && !isActorCreatedNow) {
 			const client = await actorClient.get();
 
-			// Check when was files modified last
-			const mostRecentModifiedFileMs = uploadedFiles.reduce((modifiedMs, filePath) => {
-				const { mtimeMs, ctimeMs } = statSync(join(uploadRoot, filePath));
-
-				// Sometimes it's possible mtimeMs is some messed up value (like 2000/01/01 midnight), then we want to check created if it's newer
-				const fileModifiedMs = mtimeMs > ctimeMs ? mtimeMs : ctimeMs;
-
-				return modifiedMs > fileModifiedMs ? modifiedMs : fileModifiedMs;
-			}, 0);
-			const actorModifiedMs = client?.modifiedAt.valueOf();
-
 			if (
 				!this.flags.force &&
-				actorModifiedMs &&
-				mostRecentModifiedFileMs < actorModifiedMs &&
+				isLocalCopyOlder(client?.modifiedAt, uploadedFiles, uploadRoot) &&
 				(actorConfig?.name || forceActorId)
 			) {
 				throw new Error(

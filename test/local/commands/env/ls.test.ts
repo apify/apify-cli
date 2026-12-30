@@ -25,6 +25,7 @@ vitest.mock('../../../../src/lib/env-vars/platform.js', async (importOriginal) =
 });
 
 const { envPlatform } = await import('../../../__setup__/env-platform-mock.js');
+const { getLoggedClientOrThrow } = await import('../../../../src/lib/utils.js');
 
 const SECRET_VALUE = 's3cr3t-sentinel';
 
@@ -37,6 +38,7 @@ beforeEach(() => {
 	originalExitCode = process.exitCode;
 	process.exitCode = undefined;
 	resetCwdCaches();
+	vitest.mocked(getLoggedClientOrThrow).mockClear();
 	envPlatform.reset();
 	envPlatform.state.actors.push({
 		id: 'actor-1',
@@ -275,6 +277,21 @@ describe('apify env ls', () => {
 
 		expect(process.exitCode).toBe(5);
 		expect(logMessages.error.join('\n')).toContain('Actor tester/my-actor has several versions: 0.0, 1.0.');
+	});
+
+	it.each([
+		['an empty --actor', { flags_actor: '' }, '--actor'],
+		['an --actor of only whitespace', { flags_actor: ' \t' }, '--actor'],
+		['an empty --version', { flags_version: '' }, '--version'],
+	])('fails with exit code 5 on %s before any request, and lists nothing', async (_, flags, flag) => {
+		await testRunCommand(EnvLsCommand, { flags_dir: actorDir, ...flags });
+
+		expect(process.exitCode).toBe(5);
+		expect(logMessages.error.join('\n')).toContain(
+			`${flag} is empty. If the value comes from a shell variable, make sure the variable is set.`,
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(logMessages.log).toEqual([]);
 	});
 
 	it('fails with exit code 250 when the version does not exist', async () => {

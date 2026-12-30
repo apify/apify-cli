@@ -1,6 +1,7 @@
 import chalk from 'chalk';
 
 import { CompactMode, ResponsiveTable } from '../commands/responsive-table.js';
+import { info } from '../outputs.js';
 import type { PlatformEnvVar } from './platform.js';
 import type { EnvTarget } from './target.js';
 
@@ -23,6 +24,9 @@ const NAMED_ESCAPES: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': 
 const escapeControlChars = (text: string) =>
 	text.replace(/\p{Cc}/gu, (char) => NAMED_ESCAPES[char] ?? `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
 
+/** A name to print in a message, escaped the same way as in the table, so it can't print extra lines. */
+export const escapeName = escapeControlChars;
+
 /** A table of names, types, and plain values. A secret's value is never shown. */
 export function renderEnvVarTable(envVars: PlatformEnvVar[]): string {
 	const table = new ResponsiveTable({
@@ -39,4 +43,11 @@ export function renderEnvVarTable(envVars: PlatformEnvVar[]): string {
 	}
 
 	return table.render(CompactMode.WebLikeCompact);
+}
+
+/** Tells the user on stderr that runs see a change only after a rebuild. */
+export function printRebuildReminder(target: EnvTarget): void {
+	info({
+		message: `Runs use the env vars copied onto a build. Rebuild the Actor before runs see the change: apify builds create ${target.actorLabel} --version ${target.versionNumber}`,
+	});
 }

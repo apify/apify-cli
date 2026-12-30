@@ -11,7 +11,7 @@ import type { BuiltApifyCommand } from '../lib/command-framework/apify-command.j
 import { commandRegistry, internalRunCommand } from '../lib/command-framework/apify-command.js';
 import { CommandError } from '../lib/command-framework/CommandError.js';
 import { renderMainHelpMenu } from '../lib/command-framework/help.js';
-import { SUPPORTED_NODEJS_VERSION } from '../lib/consts.js';
+import { CommandExitCodes, SUPPORTED_NODEJS_VERSION } from '../lib/consts.js';
 import { useCLIMetadata } from '../lib/hooks/useCLIMetadata.js';
 import { shouldSkipVersionCheck } from '../lib/hooks/useCLIVersionCheck.js';
 import { useCommandSuggestions } from '../lib/hooks/useCommandSuggestions.js';
@@ -279,12 +279,14 @@ export async function runCLI(entrypoint: string) {
 
 		cliDebugPrint('CommandArgsResult', commandResult);
 	} catch (err) {
-		await instance['_recordUsageError']();
-
 		const commandError = CommandError.into(err, FinalCommand);
+		const commandAnswer = commandError.getCommandAnswer(rebuiltArgs);
+		const exitCode = commandAnswer === undefined ? 1 : CommandExitCodes.InvalidInput;
 
-		error({ message: commandError.getPrettyMessage() });
+		await instance['_recordUsageError'](exitCode);
 
-		process.exit(1);
+		error({ message: commandAnswer ?? commandError.getPrettyMessage() });
+
+		process.exit(exitCode);
 	}
 }

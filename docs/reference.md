@@ -1299,11 +1299,14 @@ Use these commands to manage the environment variables of an Actor version on Ap
 
 ```sh
 DESCRIPTION
-  Manage the environment variables of an Actor version on the Apify platform.
+  Manage the environment variables of an Actor version on the Apify platform. 
+  Changes need a rebuild before runs see them.
 
 SUBCOMMANDS
-  env ls  Lists the env vars of an Actor version on the Apify platform.
-          Secret values stay hidden.
+  env ls   Lists the env vars of an Actor version on the Apify platform.
+           Secret values stay hidden.
+  env set  Creates or updates an env var on an Actor version.
+  env rm   Deletes an env var from an Actor version.
 ```
 
 ##### `apify env ls`
@@ -1330,6 +1333,76 @@ FLAGS
                          it defaults to "version" in '.actor/actor.json', then to
                          0.0. With --actor it defaults to the Actor's only version;
                          pass it when the Actor has several.
+```
+
+##### `apify env set`
+
+```sh
+DESCRIPTION
+  Creates an env var on an Actor version, or updates it when it exists. A new 
+  env var is a secret unless --plain is passed, and an existing one keeps its 
+  type unless --plain or --secret is passed. The value comes from a prompt or 
+  from standard input, never from an argument, so it stays out of the shell 
+  history. Rebuild the Actor before runs see the change.
+
+USAGE
+  $ apify env set <name> [--actor <value>] [--dir <value>]
+                  [--json] [--plain] [--profile <value>] [--secret] [-v <value>]
+
+ARGUMENTS
+  name  Name of the env var.
+
+FLAGS
+      --actor=<value>    ID or "username/name" of the Actor. Use
+                         it to target an Actor without a local project.
+      --dir=<value>      Directory of the Actor. Use it to pick
+                         an Actor folder in a monorepo. Defaults to the current
+                         directory.
+      --json             Format the command output as JSON.
+      --plain            Store the value as plain text, which
+                         apify env ls and Apify Console show. Without --plain or
+                         --secret, a new env var is a secret and an existing one
+                         keeps its type. Can't be combined with --secret.
+      --profile=<value>  The stored account to use for this
+                         command, by name or user ID. See "apify auth list".
+      --secret           Store the value as a secret, which the
+                         CLI and Apify Console never show. New env vars are secrets
+                         anyway, so use it to turn an existing plain env var into a
+                         secret.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
+```
+
+##### `apify env rm`
+
+```sh
+DESCRIPTION
+  Deletes an env var from an Actor version. Rebuild the Actor before runs see 
+  the change.
+
+USAGE
+  $ apify env rm <name> [--actor <value>] [--dir <value>] [--json]
+                 [--profile <value>] [-v <value>] [-y]
+
+ARGUMENTS
+  name  Name of the env var.
+
+FLAGS
+      --actor=<value>    ID or "username/name" of the Actor. Use
+                         it to target an Actor without a local project.
+      --dir=<value>      Directory of the Actor. Use it to pick
+                         an Actor folder in a monorepo. Defaults to the current
+                         directory.
+      --json             Format the command output as JSON.
+      --profile=<value>  The stored account to use for this
+                         command, by name or user ID. See "apify auth list".
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
+  -y, --yes              Answer "yes" to all prompts.
 ```
 <!-- actor-env-commands-end -->
 <!-- prettier-ignore-end -->
