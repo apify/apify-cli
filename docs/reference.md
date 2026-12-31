@@ -1291,7 +1291,7 @@ FLAGS
 
 #### Actor environment variables
 
-Use these commands to manage the environment variables of an Actor version on Apify platform.
+Use these commands to manage the environment variables of an Actor version on Apify platform, and to keep them in sync with a local `.env` file.
 
 <!-- prettier-ignore-start -->
 <!-- actor-env-commands-start -->
@@ -1299,8 +1299,9 @@ Use these commands to manage the environment variables of an Actor version on Ap
 
 ```sh
 DESCRIPTION
-  Manage the environment variables of an Actor version on the Apify platform. 
-  Changes need a rebuild before runs see them.
+  Manage the environment variables of an Actor version on the Apify platform, 
+  and keep them in sync with a local .env file. Changes need a rebuild before 
+  runs see them.
 
 SUBCOMMANDS
   env ls    Lists the env vars of an Actor version on the Apify
@@ -1308,6 +1309,10 @@ SUBCOMMANDS
   env set   Creates or updates an env var on an Actor version.
   env rm    Deletes an env var from an Actor version.
   env push  Uploads .env to an Actor version.
+  env pull  Writes the env vars of an Actor version into .env. Secret
+            values can't be read back, so their keys are written empty. In an
+            existing .env, it updates plain variables and keeps the local value of
+            secrets and of keys that exist only locally.
 ```
 
 ##### `apify env ls`
@@ -1324,9 +1329,9 @@ USAGE
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
                          it to target an Actor without a local project.
-      --dir=<value>      Directory of the Actor. Use it to pick
-                         an Actor folder in a monorepo. Defaults to the current
-                         directory.
+      --dir=<value>      Directory of the Actor and its .env
+                         file. Use it to pick an Actor folder in a monorepo.
+                         Defaults to the current directory.
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
@@ -1356,9 +1361,9 @@ ARGUMENTS
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
                          it to target an Actor without a local project.
-      --dir=<value>      Directory of the Actor. Use it to pick
-                         an Actor folder in a monorepo. Defaults to the current
-                         directory.
+      --dir=<value>      Directory of the Actor and its .env
+                         file. Use it to pick an Actor folder in a monorepo.
+                         Defaults to the current directory.
       --json             Format the command output as JSON.
       --plain            Store the value as plain text, which
                          apify env ls and Apify Console show. Without --plain or
@@ -1393,9 +1398,9 @@ ARGUMENTS
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
                          it to target an Actor without a local project.
-      --dir=<value>      Directory of the Actor. Use it to pick
-                         an Actor folder in a monorepo. Defaults to the current
-                         directory.
+      --dir=<value>      Directory of the Actor and its .env
+                         file. Use it to pick an Actor folder in a monorepo.
+                         Defaults to the current directory.
       --json             Format the command output as JSON.
       --profile=<value>  The stored account to use for this
                          command, by name or user ID. See "apify auth list".
@@ -1423,9 +1428,9 @@ USAGE
 FLAGS
       --actor=<value>    ID or "username/name" of the Actor. Use
                          it to target an Actor without a local project.
-      --dir=<value>      Directory of the Actor. Use it to pick
-                         an Actor folder in a monorepo. Defaults to the current
-                         directory.
+      --dir=<value>      Directory of the Actor and its .env
+                         file. Use it to pick an Actor folder in a monorepo.
+                         Defaults to the current directory.
       --json             Format the command output as JSON.
       --plain            Create new env vars as plain text
                          instead of secrets. Existing env vars keep their type.
@@ -1436,6 +1441,35 @@ FLAGS
       --secret           Create new env vars as secrets. This is
                          the default, so the flag only says it out loud. Existing
                          env vars keep their type.
+  -v, --version=<value>  Actor version. In an Actor directory
+                         it defaults to "version" in '.actor/actor.json', then to
+                         0.0. With --actor it defaults to the Actor's only version;
+                         pass it when the Actor has several.
+  -y, --yes              Answer "yes" to all prompts.
+```
+
+##### `apify env pull`
+
+```sh
+DESCRIPTION
+  Writes the env vars of an Actor version into .env. Secret values can't be read
+   back, so their keys are written empty. In an existing .env, it updates plain 
+  variables and keeps the local value of secrets and of keys that exist only 
+  locally.
+
+USAGE
+  $ apify env pull [--actor <value>] [--dir <value>] [--json]
+                   [--profile <value>] [-v <value>] [-y]
+
+FLAGS
+      --actor=<value>    ID or "username/name" of the Actor. Use
+                         it to target an Actor without a local project.
+      --dir=<value>      Directory of the Actor and its .env
+                         file. Use it to pick an Actor folder in a monorepo.
+                         Defaults to the current directory.
+      --json             Format the command output as JSON.
+      --profile=<value>  The stored account to use for this
+                         command, by name or user ID. See "apify auth list".
   -v, --version=<value>  Actor version. In an Actor directory
                          it defaults to "version" in '.actor/actor.json', then to
                          0.0. With --actor it defaults to the Actor's only version;

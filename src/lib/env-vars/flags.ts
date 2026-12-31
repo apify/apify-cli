@@ -5,7 +5,7 @@ import { LOCAL_CONFIG_PATH } from '../consts.js';
 export const envTargetFlags = {
 	dir: Flags.string({
 		description:
-			'Directory of the Actor. Use it to pick an Actor folder in a monorepo. Defaults to the current directory.',
+			'Directory of the Actor and its .env file. Use it to pick an Actor folder in a monorepo. Defaults to the current directory.',
 		required: false,
 	}),
 	actor: Flags.string({
