@@ -3,6 +3,7 @@ import process from 'node:process';
 import chalk from 'chalk';
 
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
+import { Args } from '../../lib/command-framework/args.js';
 import { CommandExitCodes } from '../../lib/consts.js';
 import type { EnvVarComparisonStatus } from '../../lib/env-vars/diff.js';
 import { compareEnvVars } from '../../lib/env-vars/diff.js';
@@ -42,11 +43,25 @@ export class EnvDiffCommand extends ApifyCommand<typeof EnvDiffCommand> {
 
 	static override enableProfileFlag = true;
 
+	static override args = {
+		// Catches arguments, so the command can refuse them.
+		extra: Args.string({
+			catchAll: true,
+			hidden: true,
+		}),
+	};
+
 	static override flags = {
 		...envTargetFlags,
 	};
 
 	async run() {
+		if (this.args.extra !== undefined) {
+			envFail(
+				'apify env diff takes no arguments and compares all of .env, so nothing was compared. To pick the Actor, the version, or the folder, pass --actor, --version, or --dir.',
+			);
+		}
+
 		const target = await resolveEnvTarget(this.flags);
 		const dotEnv = readDotEnv(target.actorDir);
 

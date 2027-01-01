@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import process from 'node:process';
 
 import { EnvDiffCommand } from '../../../../src/commands/env/diff.js';
+import { EnvPullCommand } from '../../../../src/commands/env/pull.js';
 import { testRunCommand } from '../../../../src/lib/command-framework/apify-command.js';
 import { CommandExitCodes } from '../../../../src/lib/consts.js';
+import { getLoggedClientOrThrow } from '../../../../src/lib/utils.js';
 import { useConsoleSpy } from '../../../__setup__/hooks/useConsoleSpy.js';
 import { resetCwdCaches } from '../../../__setup__/reset-cwd-caches.js';
 
@@ -343,6 +345,55 @@ describe('apify env diff', () => {
 			expect(JSON.stringify((instance as unknown as Record<string, unknown>).telemetryData)).not.toContain(text);
 		}
 		expectNoValues(instance);
+	});
+
+	it('refuses an argument before any request', async () => {
+		writeDotEnv(`PLAIN=${PLAIN_VALUE}\nAPI_KEY=${LOCAL_SECRET_VALUE}\n`);
+		vitest.mocked(getLoggedClientOrThrow).mockClear();
+
+		await testRunCommand(EnvDiffCommand, { args_extra: '.env.local', flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(5);
+		expect(stderr()).toContain(
+			'apify env diff takes no arguments and compares all of .env, so nothing was compared. To pick the Actor, the version, or the folder, pass --actor, --version, or --dir.',
+		);
+		expect(getLoggedClientOrThrow).not.toHaveBeenCalled();
+		expect(stdout()).toBe('');
+	});
+
+	it('is in sync when a plain value is empty on both sides', async () => {
+		envPlatform.state.actors[0].versions[0].envVars.push({ name: 'EMPTY', value: '', isSecret: false });
+		writeDotEnv(`PLAIN=${PLAIN_VALUE}\nAPI_KEY=\nEMPTY=\n`);
+
+		await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
+
+		expect(process.exitCode ?? 0).toBe(0);
+		expect(stdout()).toContain('are in sync.');
+	});
+
+	it('never shows a secret value, even when the API returns it', async () => {
+		envPlatform.state.leakSecretValues = true;
+		writeDotEnv(`PLAIN=${LOCAL_PLAIN_VALUE}\nAPI_KEY=${LOCAL_SECRET_VALUE}\n`);
+
+		const instance = await testRunCommand(EnvDiffCommand, { flags_dir: actorDir, flags_json: true });
+
+		expect(process.exitCode).toBe(CommandExitCodes.EnvDiffFound);
+		expectNoValues(instance);
+	});
+
+	it('is in sync right after apify env pull wrote .env', async () => {
+		await testRunCommand(EnvPullCommand, { flags_dir: actorDir });
+		await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
+
+		expect(process.exitCode ?? 0).toBe(0);
+		expect(stdout()).toContain('are in sync.');
+	});
+
+	it('leaves stdout empty with --json when there is no .env file', async () => {
+		await testRunCommand(EnvDiffCommand, { flags_dir: actorDir, flags_json: true });
+
+		expect(process.exitCode).toBe(5);
+		expect(stdout()).toBe('');
 	});
 
 	it('fails with exit code 5 when there is no .env file', async () => {
