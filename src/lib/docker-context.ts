@@ -92,10 +92,10 @@ export function resolveDockerContext(actorDir: string, dockerContextDir: unknown
 	}
 
 	// The platform's clone holds nothing above the repository root.
-	const repoRoot = git(realActorDir, ['rev-parse', '--show-toplevel']);
+	const repoRoot = findGitRoot(realActorDir);
 	let sourceRoot = realContextRoot;
 	if (repoRoot) {
-		sourceRoot = realPath(repoRoot);
+		sourceRoot = repoRoot;
 		if (isOutside(relative(sourceRoot, realContextRoot))) {
 			return {
 				kind: 'invalid',
@@ -132,6 +132,12 @@ export function realPath(path: string): string {
 	} catch {
 		return realpathSync(path);
 	}
+}
+
+/** The real path of the Git work tree that holds `dir`, or undefined outside one or without git. */
+export function findGitRoot(dir: string): string | undefined {
+	const root = git(dir, ['rev-parse', '--show-toplevel']);
+	return root && realPath(root);
 }
 
 export function isOutside(relativePath: string): boolean {
