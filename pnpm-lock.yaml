@@ -221,8 +221,8 @@ importers:
         specifier: ^1.1.1
         version: 1.1.1
       adm-zip:
-        specifier: ~0.6.1
-        version: 0.6.1
+        specifier: ~0.7.0
+        version: 0.7.2
       ajv:
         specifier: ~8.20.0
         version: 8.20.0
@@ -4677,8 +4677,8 @@ packages:
     resolution: {integrity: sha512-XNAb/a6TCqou+TufU8/u11HCu9x1gYvOoxLwtlXgIqmkrYQADVv6ljyW2zwiPhHz9R1gItAWpuDrdJMmrOBFEA==}
     engines: {node: '>= 16.0.0'}
 
-  adm-zip@0.6.1:
-    resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
+  adm-zip@0.7.2:
+    resolution: {integrity: sha512-CJF4QmAfkrlQOAiIspSQ7q7YKDJBRrWfl3Su+X2+icwjRR9s6n/3ImYIhKnFF8yUJM19SDEaTn0XXciQdN6bwQ==}
     engines: {node: '>=14.0'}
 
   agent-base@6.0.2:
@@ -8733,10 +8733,13 @@ packages:
     resolution: {integrity: sha512-bXQPHHWVSyNtLfCd8GM4yg4i5Cq+y7pDuj5gs/hm5+3vQ3G4QieAQ9QybKl4p1THR3qqEiDa/w4kqVDjZ/sO5Q==}
     engines: {node: '>= 16'}
     peerDependencies:
+      css-to-react-native: '>= 3.2.0'
       react: '>= 16.8.0'
       react-dom: '>= 16.8.0'
       react-native: '>= 0.68.0'
     peerDependenciesMeta:
+      css-to-react-native:
+        optional: true
       react-dom:
         optional: true
       react-native:
@@ -14713,7 +14716,7 @@ snapshots:
 
   address@2.0.3: {}
 
-  adm-zip@0.6.1: {}
+  adm-zip@0.7.2: {}
 
   agent-base@6.0.2(supports-color@8.1.1):
     dependencies:
