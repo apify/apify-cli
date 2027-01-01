@@ -93,9 +93,10 @@ export enum CommandExitCodes {
 	BuildFailed = 1,
 	RunFailed = 1,
 	MissingAuth = 1,
-	// `apify env diff` found a difference between .env and the platform.
-	EnvDiffFound = 1,
 
+	// `apify env diff` found a difference between .env and the platform.
+	// It isn't 1, so a script can tell a difference from an error.
+	EnvDiffFound = 2,
 	BuildTimedOut = 2,
 	RunTimedOut = 2,
 

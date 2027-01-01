@@ -16,11 +16,14 @@ import { resolveEnvTarget } from '../../lib/env-vars/target.js';
 import { simpleLog, success } from '../../lib/outputs.js';
 import { printJsonToStdout } from '../../lib/utils.js';
 
+// apify env push skips a key with an empty value, so a push doesn't clear its difference.
+const EMPTY_IN_DOT_ENV_NOTE = ' (empty in .env, apify env push skips it)';
+
 export class EnvDiffCommand extends ApifyCommand<typeof EnvDiffCommand> {
 	static override name = 'diff' as const;
 
 	static override description =
-		"Compares .env with the env vars of an Actor version. Exits with 0 when they're in sync and with 1 on any difference, so it fits pre-commit hooks and CI. Secrets are compared by name only. Values are never printed.";
+		"Compares .env with the env vars of an Actor version. Exits with 0 when they're in sync and with 2 on any difference, so it fits pre-commit hooks and CI. Any other exit code is an error. Secrets are compared by name only. Values are never printed.";
 
 	static override examples = [
 		{
@@ -98,9 +101,15 @@ export class EnvDiffCommand extends ApifyCommand<typeof EnvDiffCommand> {
 		}
 
 		if (inSync) {
-			success({ message: `.env and ${describeTarget(target)} are in sync.`, stdout: true });
+			// A secret's value can't be read, so for a secret "in sync" only means that .env has its key.
+			const secretsNote = comparison.some(({ status }) => status === 'secret')
+				? ' (secrets compared by name only)'
+				: '';
+			success({ message: `.env and ${describeTarget(target)} are in sync${secretsNote}.`, stdout: true });
 			return;
 		}
+
+		const emptyInDotEnv = new Set(comparison.filter(({ localEmpty }) => localEmpty).map(({ name }) => name));
 
 		const sections = [
 			{ title: 'Only in .env:', names: onlyInDotEnv, mark: chalk.green('+') },
@@ -108,7 +117,10 @@ export class EnvDiffCommand extends ApifyCommand<typeof EnvDiffCommand> {
 			{ title: 'Different values:', names: valuesDiffer, mark: chalk.yellow('~') },
 		]
 			.filter(({ names }) => names.length)
-			.flatMap(({ title, names, mark }) => [`  ${title}`, ...names.map((name) => `    ${mark} ${name}`)]);
+			.flatMap(({ title, names, mark }) => [
+				`  ${title}`,
+				...names.map((name) => `    ${mark} ${name}${emptyInDotEnv.has(name) ? EMPTY_IN_DOT_ENV_NOTE : ''}`),
+			]);
 
 		simpleLog({ message: [`.env and ${describeTarget(target)} differ:`, ...sections].join('\n'), stdout: true });
 	}

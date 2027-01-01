@@ -1314,9 +1314,9 @@ SUBCOMMANDS
             existing .env, it updates plain variables and keeps the local value of
             secrets and of keys that exist only locally.
   env diff  Compares .env with the env vars of an Actor version. Exits
-            with 0 when they're in sync and with 1 on any difference, so it fits
-            pre-commit hooks and CI. Secrets are compared by name only. Values are
-            never printed.
+            with 0 when they're in sync and with 2 on any difference, so it fits
+            pre-commit hooks and CI. Any other exit code is an error. Secrets are
+            compared by name only. Values are never printed.
 ```
 
 ##### `apify env ls`
@@ -1486,8 +1486,9 @@ FLAGS
 ```sh
 DESCRIPTION
   Compares .env with the env vars of an Actor version. Exits with 0 when they're
-   in sync and with 1 on any difference, so it fits pre-commit hooks and CI. 
-  Secrets are compared by name only. Values are never printed.
+   in sync and with 2 on any difference, so it fits pre-commit hooks and CI. Any
+   other exit code is an error. Secrets are compared by name only. Values are 
+  never printed.
 
 USAGE
   $ apify env diff [--actor <value>] [--dir <value>] [--json]

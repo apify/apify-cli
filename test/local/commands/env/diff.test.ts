@@ -85,7 +85,7 @@ describe('apify env diff', () => {
 		const instance = await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
 		expect(process.exitCode).toBeUndefined();
-		expect(stdout()).toContain('.env and tester/my-actor version 0.0 are in sync.');
+		expect(stdout()).toContain('.env and tester/my-actor version 0.0 are in sync (secrets compared by name only).');
 		expect(stdout()).not.toContain('Only');
 		expectNoValues(instance);
 	});
@@ -96,15 +96,15 @@ describe('apify env diff', () => {
 		await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
 		expect(process.exitCode).toBeUndefined();
-		expect(stdout()).toContain('are in sync.');
+		expect(stdout()).toContain('are in sync (secrets compared by name only).');
 	});
 
-	it('lists names only in .env and exits with 1', async () => {
+	it('lists names only in .env and exits with 2', async () => {
 		writeDotEnv(`PLAIN=${PLAIN_VALUE}\nAPI_KEY=x\nNEW_B=${LOCAL_PLAIN_VALUE}\nNEW_A=${LOCAL_SECRET_VALUE}\n`);
 
 		const instance = await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
-		expect(process.exitCode).toBe(CommandExitCodes.EnvDiffFound);
+		expect(process.exitCode).toBe(2);
 		expect(stdout()).toContain('.env and tester/my-actor version 0.0 differ:');
 		expect(stdout()).toContain('  Only in .env:\n    + NEW_A\n    + NEW_B');
 		expect(stdout()).not.toContain('Only on the platform');
@@ -112,24 +112,24 @@ describe('apify env diff', () => {
 		expectNoValues(instance);
 	});
 
-	it('lists names only on the platform and exits with 1', async () => {
+	it('lists names only on the platform and exits with 2', async () => {
 		writeDotEnv(`PLAIN=${PLAIN_VALUE}\n`);
 
 		const instance = await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
-		expect(process.exitCode).toBe(CommandExitCodes.EnvDiffFound);
+		expect(process.exitCode).toBe(2);
 		expect(stdout()).toContain('  Only on the platform:\n    - API_KEY');
 		expect(stdout()).not.toContain('Only in .env');
 		expect(stdout()).not.toContain('Different values');
 		expectNoValues(instance);
 	});
 
-	it('lists plain variables whose values differ and exits with 1', async () => {
+	it('lists plain env vars whose values differ and exits with 2', async () => {
 		writeDotEnv(`PLAIN=${LOCAL_PLAIN_VALUE}\nAPI_KEY=${LOCAL_SECRET_VALUE}\n`);
 
 		const instance = await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
-		expect(process.exitCode).toBe(CommandExitCodes.EnvDiffFound);
+		expect(process.exitCode).toBe(2);
 		expect(stdout()).toContain('  Different values:\n    ~ PLAIN');
 		expect(stdout()).not.toContain('Only');
 		expectNoValues(instance);
@@ -203,7 +203,7 @@ describe('apify env diff', () => {
 			const instance = await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
 			expect(process.exitCode).toBeUndefined();
-			expect(stdout()).toContain('.env and tester/my-actor version 0.0 are in sync.');
+			expect(stdout()).toContain('.env and tester/my-actor version 0.0 are in sync (secrets compared by name only).');
 			expect(stderr()).toContain(
 				"Skipped DATABASE-URL, CLEAR\\x1b[2J: a name in .env can only have letters, digits, and underscores, and can't start with a digit.",
 			);
@@ -347,6 +347,36 @@ describe('apify env diff', () => {
 		expectNoValues(instance);
 	});
 
+	it('marks an empty key that is only in .env, because apify env push skips it', async () => {
+		writeDotEnv(`PLAIN=${PLAIN_VALUE}\nAPI_KEY=${LOCAL_SECRET_VALUE}\nOPT=\n`);
+
+		await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(2);
+		expect(stdout()).toBe(
+			[
+				'.env and tester/my-actor version 0.0 differ:',
+				'  Only in .env:',
+				'    + OPT (empty in .env, apify env push skips it)',
+			].join('\n'),
+		);
+	});
+
+	it('marks an empty value in .env that differs from a plain value on the platform', async () => {
+		writeDotEnv(`PLAIN=\nAPI_KEY=${LOCAL_SECRET_VALUE}\n`);
+
+		await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
+
+		expect(process.exitCode).toBe(2);
+		expect(stdout()).toBe(
+			[
+				'.env and tester/my-actor version 0.0 differ:',
+				'  Different values:',
+				'    ~ PLAIN (empty in .env, apify env push skips it)',
+			].join('\n'),
+		);
+	});
+
 	it('refuses an argument before any request', async () => {
 		writeDotEnv(`PLAIN=${PLAIN_VALUE}\nAPI_KEY=${LOCAL_SECRET_VALUE}\n`);
 		vitest.mocked(getLoggedClientOrThrow).mockClear();
@@ -368,7 +398,7 @@ describe('apify env diff', () => {
 		await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
 		expect(process.exitCode ?? 0).toBe(0);
-		expect(stdout()).toContain('are in sync.');
+		expect(stdout()).toContain('are in sync (secrets compared by name only).');
 	});
 
 	it('never shows a secret value, even when the API returns it', async () => {
@@ -386,7 +416,7 @@ describe('apify env diff', () => {
 		await testRunCommand(EnvDiffCommand, { flags_dir: actorDir });
 
 		expect(process.exitCode ?? 0).toBe(0);
-		expect(stdout()).toContain('are in sync.');
+		expect(stdout()).toContain('are in sync (secrets compared by name only).');
 	});
 
 	it('leaves stdout empty with --json when there is no .env file', async () => {
