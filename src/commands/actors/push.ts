@@ -13,12 +13,18 @@ import { fetchManifest } from '@apify/actor-templates';
 import { ACTOR_JOB_STATUSES, ACTOR_JOB_TYPES, ACTOR_SOURCE_TYPES, MAX_MULTIFILE_BYTES } from '@apify/consts';
 import { createHmacSignature } from '@apify/utilities';
 
+import {
+	type ActorListingJson,
+	fetchActorListing,
+	renderActorListing,
+	toActorListingJson,
+} from '../../lib/actor-listing.js';
 import { checkActorPaths, formatActorPathProblems } from '../../lib/actor-paths.js';
 import { ApifyCommand } from '../../lib/command-framework/apify-command.js';
 import { Args } from '../../lib/command-framework/args.js';
 import { Flags } from '../../lib/command-framework/flags.js';
 import { isTerminalStatus } from '../../lib/commands/agent-output.js';
-import { getConsoleUrl } from '../../lib/console-url.js';
+import { getConsoleRoutePrefix, getConsoleUrl } from '../../lib/console-url.js';
 import {
 	CommandExitCodes,
 	DEPRECATED_LOCAL_CONFIG_NAME,
@@ -86,6 +92,8 @@ interface PushResult {
 	operation: 'push';
 	actor: { id: string; url: string; standbyUrl?: string };
 	build: { id: string; number: string; status: string; url: string };
+	/** Only for a public Actor, and only when the platform could say where its listing stands. */
+	listing?: ActorListingJson;
 	error?: { phase: 'build'; message: string; logTail: string[] };
 	exitCode?: number;
 }
@@ -807,8 +815,8 @@ export class ActorsPushCommand extends ApifyCommand<typeof ActorsPushCommand> {
 		const apifyClient = await getLoggedClientOrThrow();
 		const contextToRuntime = Boolean(actorPath) && mayTargetActorRuntime(apifyClient);
 		const userInfo = await getCurrentUserInfo();
-		const isOrganizationLoggedIn = !!userInfo.organizationOwnerUserId;
-		const redirectUrlPart = isOrganizationLoggedIn ? `/organization/${userInfo.id}` : '';
+		// Shared with the listing link below, so the two Console URLs in one --json payload agree.
+		const redirectUrlPart = getConsoleRoutePrefix(userInfo) ?? '';
 
 		let actorId: string;
 		let actor: ActorResource;
@@ -1201,6 +1209,15 @@ Skipping push. Use --force to override.`,
 			result.error = { phase: 'build', message: outcome.errorMessage, logTail };
 		}
 
+		// Only a finished build can have changed the listing. `outcome.ok` also covers a fire-and-forget
+		// build still running, whose listing would still describe the previous one.
+		const listing =
+			actor.isPublic && buildStatus === ACTOR_JOB_STATUSES.SUCCEEDED ? await fetchActorListing(actorId) : null;
+
+		if (listing) {
+			result.listing = toActorListingJson(listing, { actorId, account: userInfo });
+		}
+
 		if (this.flags.json) {
 			return result;
 		}
@@ -1224,6 +1241,7 @@ Skipping push. Use --force to override.`,
 					]
 				: []),
 			...(outcome.errorMessage && logTail.length ? ['', 'Reason:', ...logTail] : []),
+			...(listing ? ['', renderActorListing(listing, { actorId, account: userInfo })] : []),
 		];
 		simpleLog({ stdout: true, message: lines.join('\n') });
 
